@@ -1,0 +1,1781 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>КазГАСА Навигатор</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: narrow control column on the left, wide scrollable floor plan on the right; stacks on phones. */
+:root{
+  --bg:#f3f5f8; --card:#ffffff; --ink:#16202c; --muted:#5b6877; --line:#d9dfe7;
+  --accent:#1b4f9c; --accent-ink:#ffffff; --route:#e4570f; --ok:#1d7a4d; --warn:#9a5b00;
+  --font:'Onest',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f151c; --card:#18212b; --ink:#e8edf3; --muted:#9aa7b6; --line:#2b3745;
+    --accent:#6ea3f0; --accent-ink:#0b1420; --route:#ff7a3d; --ok:#5fd09a; --warn:#f0b35a;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f151c; --card:#18212b; --ink:#e8edf3; --muted:#9aa7b6; --line:#2b3745;
+  --accent:#6ea3f0; --accent-ink:#0b1420; --route:#ff7a3d; --ok:#5fd09a; --warn:#f0b35a;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.45}
+h1,h2,h3{margin:0;text-wrap:balance}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.lang{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.lg{border:0;background:transparent;padding:7px 12px;cursor:pointer;color:var(--muted);font-weight:600}
+.lg[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 20px;background:var(--card);border-bottom:1px solid var(--line)}
+.brand{display:flex;flex-direction:column;margin-right:auto}
+.brand b{font-size:19px;letter-spacing:.2px}
+.brand span{font-size:12.5px;color:var(--muted)}
+.pill{border:1px solid var(--line);background:transparent;border-radius:999px;padding:7px 14px;cursor:pointer;color:var(--muted)}
+.pill:hover{border-color:var(--accent);color:var(--ink)}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:10}
+.toast.on{opacity:1}
+</style>
+<header class="top">
+  <div class="brand"><b data-i18n="brand"></b><span data-i18n="sub"></span></div>
+  <div class="lang" role="group" aria-label="Тіл / Язык"><button type="button" class="lg" id="lgRu" aria-pressed="true">RU</button><button type="button" class="lg" id="lgKk" aria-pressed="false">ҚАЗ</button></div>
+  <button class="pill" type="button" id="btnQr" data-i18n="qr" aria-haspopup="dialog"></button>
+  <button class="pill" type="button" id="btnProfile" data-i18n="profile"></button>
+  <button class="pill" type="button" id="btnSettings" data-i18n="settings"></button>
+</header>
+
+<style>
+.wrap{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:16px;padding:16px 20px 28px;max-width:1500px;margin:0 auto}
+@media (max-width:900px){.wrap{grid-template-columns:minmax(0,1fr);padding:12px 16px 24px}}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h2{font-size:16px;margin-bottom:12px}
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.field label{font-size:13px;color:var(--muted);font-weight:500}
+.field input{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px}
+.field input:focus{border-color:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.chip{border:1px solid var(--line);background:transparent;border-radius:8px;padding:5px 10px;font-size:13px;cursor:pointer}
+.chip:hover{border-color:var(--accent)}
+.go{width:100%;padding:13px;border:0;border-radius:11px;background:var(--accent);color:var(--accent-ink);font-weight:600;font-size:16px;cursor:pointer}
+.go:hover{filter:brightness(1.07)}
+.msg{display:none;margin-top:12px;padding:10px 12px;border-radius:10px;background:rgba(228,87,15,.12);border:1px solid var(--route);font-size:14px}
+.msg.on{display:block}
+.ex{font-size:12.5px;color:var(--muted);margin:14px 0 6px}
+</style>
+<main class="wrap">
+  <div class="col">
+    <section class="card" id="formCard" aria-label="Куда идём">
+      <h2 data-i18n="h_route"></h2>
+      <div class="sumline" id="sumline"><span id="sumText"></span><button class="pill" type="button" id="editBtn" data-i18n="edit"></button></div>
+      <div class="formbody">
+      <div class="field">
+        <label for="from" data-i18n="l_from"></label>
+        <input id="from" list="listFrom" autocomplete="off" data-ph="ph_from" value="105">
+        <datalist id="listFrom"></datalist>
+      </div>
+      <div class="field">
+        <label for="to" data-i18n="l_to"></label>
+        <input id="to" list="listTo" autocomplete="off" data-ph="ph_to" value="Кофе">
+        <datalist id="listTo"></datalist>
+        <div class="chips" id="chipsTo"></div>
+      </div>
+      <button class="go" type="button" id="go" data-i18n="go"></button>
+      <div class="msg" id="msg" role="alert"></div>
+      <div class="ex" data-i18n="examples"></div>
+      <div class="chips" id="examples"></div>
+      </div>
+    </section>
+
+    <section class="card" id="resCard" aria-label="Результат">
+      <h2 data-i18n="h_res"></h2>
+      <div id="sumbox"></div>
+      <ol id="steps"></ol>
+    </section>
+
+    <section class="card" id="rulesCard" aria-label="Как считается время">
+      <h2 data-i18n="h_rules"></h2>
+      <ul class="rules" id="rulesList">
+      </ul>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card" id="planCard" aria-label="План этажа">
+      <div class="planhead">
+        <div class="tabs" role="tablist">
+          <button class="tab" role="tab" id="tab1" type="button" data-floor="1"></button>
+          <button class="tab" role="tab" id="tab2" type="button" data-floor="2"></button>
+        </div>
+        <div class="zoom">
+          <button class="pill" type="button" id="zOut" data-al="zoomOut">−</button>
+          <button class="pill" type="button" id="zFit" data-i18n="fit"></button>
+          <button class="pill" type="button" id="zIn" data-al="zoomIn">+</button>
+        </div>
+      </div>
+      <div class="mini" id="mini"><b id="miniT"></b><span id="miniD"></span></div>
+      <div class="scroller" id="scroller">
+        <div class="planbox" id="plan1" data-floor="1"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 85 3204 565">
+<rect width="3204" height="833" fill="#ffffff"/>
+<text x="24.0" y="34.0" font-size="22" text-anchor="start" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif" >КазГАСА · Учебный корпус · 1 этаж (общий чертёж, блоки 1–5)</text>
+<text x="24.0" y="56.0" font-size="11" text-anchor="start" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >Схематичный чертёж по планам эвакуации, масштаб по осям, расстояния в метрах. Предварительный: перегородки и малые помещения нужно сверить со зданием.</text>
+<text x="24.0" y="74.0" font-size="11" text-anchor="start" fill="#a33" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >Блоки 2 и 3 — по планам 1 этажа. Блок 1 взят с плана 2 этажа, блок 5 — с присланного плана (на нём подписано «3 этаж»). Блок 4 закрыт для студентов, плана нет.</text>
+<rect x="73.5" y="96.0" width="379.5" height="24.0" fill="#eef1f5" stroke="#8892a0" stroke-width="1.0" />
+<text x="263.2" y="112.0" font-size="12" text-anchor="middle" fill="#333" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif" >БЛОК 1 · по плану 2 этажа</text>
+<rect x="453.0" y="96.0" width="726.0" height="24.0" fill="#eef1f5" stroke="#8892a0" stroke-width="1.0" />
+<text x="816.0" y="112.0" font-size="12" text-anchor="middle" fill="#333" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif" >БЛОК 2 · по плану 1 этажа</text>
+<rect x="1179.0" y="96.0" width="858.0" height="24.0" fill="#eef1f5" stroke="#8892a0" stroke-width="1.0" />
+<text x="1608.0" y="112.0" font-size="12" text-anchor="middle" fill="#333" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif" >БЛОК 3 · по плану 1 этажа</text>
+<rect x="2037.0" y="96.0" width="726.0" height="24.0" fill="#eef1f5" stroke="#8892a0" stroke-width="1.0" />
+<text x="2400.0" y="112.0" font-size="12" text-anchor="middle" fill="#333" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif" >БЛОК 4 · закрыт для студентов</text>
+<rect x="2763.0" y="96.0" width="403.7" height="24.0" fill="#eef1f5" stroke="#8892a0" stroke-width="1.0" />
+<text x="2964.8" y="112.0" font-size="12" text-anchor="middle" fill="#333" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif" >БЛОК 5 · по плану «3 этаж, блок 5»</text>
+<line x1="90.0" y1="179.4" x2="90.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="156.0" y1="179.4" x2="156.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="222.0" y1="179.4" x2="222.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="288.0" y1="179.4" x2="288.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="354.0" y1="179.4" x2="354.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="387.0" y1="179.4" x2="387.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="453.0" y1="179.4" x2="453.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="486.0" y1="179.4" x2="486.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="552.0" y1="179.4" x2="552.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="618.0" y1="179.4" x2="618.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="684.0" y1="179.4" x2="684.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="750.0" y1="179.4" x2="750.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="816.0" y1="179.4" x2="816.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="882.0" y1="179.4" x2="882.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="948.0" y1="179.4" x2="948.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1014.0" y1="179.4" x2="1014.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1080.0" y1="179.4" x2="1080.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1146.0" y1="179.4" x2="1146.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1179.0" y1="179.4" x2="1179.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1245.0" y1="179.4" x2="1245.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1278.0" y1="179.4" x2="1278.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1344.0" y1="179.4" x2="1344.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1410.0" y1="179.4" x2="1410.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1476.0" y1="179.4" x2="1476.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1542.0" y1="179.4" x2="1542.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1608.0" y1="179.4" x2="1608.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1674.0" y1="179.4" x2="1674.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1740.0" y1="179.4" x2="1740.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1806.0" y1="179.4" x2="1806.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1872.0" y1="179.4" x2="1872.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1938.0" y1="179.4" x2="1938.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1971.0" y1="179.4" x2="1971.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2037.0" y1="179.4" x2="2037.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2070.0" y1="179.4" x2="2070.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2136.0" y1="179.4" x2="2136.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2202.0" y1="179.4" x2="2202.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2268.0" y1="179.4" x2="2268.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2334.0" y1="179.4" x2="2334.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2400.0" y1="179.4" x2="2400.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2466.0" y1="179.4" x2="2466.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2532.0" y1="179.4" x2="2532.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2598.0" y1="179.4" x2="2598.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2664.0" y1="179.4" x2="2664.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2730.0" y1="179.4" x2="2730.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2763.0" y1="179.4" x2="2763.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2829.0" y1="179.4" x2="2829.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2862.0" y1="179.4" x2="2862.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2928.0" y1="179.4" x2="2928.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2994.0" y1="179.4" x2="2994.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="3060.0" y1="179.4" x2="3060.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="3126.0" y1="179.4" x2="3126.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="60.0" y1="220.0" x2="3148.7" y2="220.0" stroke="#b4b9c0" stroke-width="0.4" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="60.0" y1="286.0" x2="3148.7" y2="286.0" stroke="#b4b9c0" stroke-width="0.4" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="60.0" y1="330.0" x2="3148.7" y2="330.0" stroke="#b4b9c0" stroke-width="0.4" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="60.0" y1="352.0" x2="3148.7" y2="352.0" stroke="#b4b9c0" stroke-width="0.4" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="60.0" y1="396.0" x2="3148.7" y2="396.0" stroke="#b4b9c0" stroke-width="0.4" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="60.0" y1="418.0" x2="3148.7" y2="418.0" stroke="#b4b9c0" stroke-width="0.4" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<circle cx="50.0" cy="220.0" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="50.0" y="223.6" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >Г</text>
+<circle cx="50.0" cy="286.0" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="50.0" y="289.6" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >В</text>
+<circle cx="50.0" cy="330.0" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="50.0" y="333.6" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >Б</text>
+<circle cx="50.0" cy="352.0" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="50.0" y="355.6" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >Б*</text>
+<circle cx="50.0" cy="396.0" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="50.0" y="399.6" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >А</text>
+<circle cx="50.0" cy="418.0" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="50.0" y="421.6" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >А*</text>
+<clipPath id="clip1"><rect x="73.5" y="176.0" width="379.5" height="660.0"/></clipPath>
+<g clip-path="url(#clip1)">
+<rect x="73.5" y="220.0" width="379.5" height="66.0" fill="#fbfaf4" stroke="none" stroke-width="1.2" />
+<rect x="73.5" y="286.0" width="379.5" height="44.0" fill="#dbe9f7" stroke="none" stroke-width="1.2" />
+<rect x="73.5" y="330.0" width="379.5" height="66.0" fill="#fbfaf4" stroke="none" stroke-width="1.2" />
+<line x1="73.5" y1="220.0" x2="453.0" y2="220.0" stroke="#262626" stroke-width="3.6" stroke-linecap="butt"/>
+<line x1="73.5" y1="396.0" x2="453.0" y2="396.0" stroke="#262626" stroke-width="3.6" stroke-linecap="butt"/>
+<line x1="73.5" y1="286.0" x2="453.0" y2="286.0" stroke="#262626" stroke-width="1.4" stroke-linecap="butt"/>
+<line x1="73.5" y1="330.0" x2="453.0" y2="330.0" stroke="#262626" stroke-width="1.4" stroke-linecap="butt"/>
+<line x1="73.5" y1="220.0" x2="73.5" y2="396.0" stroke="#262626" stroke-width="3.6" stroke-linecap="butt"/>
+<line x1="222.0" y1="220.0" x2="222.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="354.0" y1="220.0" x2="354.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="354.0" y1="330.0" x2="354.0" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<rect x="387.0" y="352.0" width="66.0" height="66.0" fill="#e6eedc" stroke="#262626" stroke-width="2.2" />
+<line x1="393.0" y1="360.0" x2="412.8" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="365.6" x2="412.8" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="371.1" x2="412.8" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="376.7" x2="412.8" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="382.2" x2="412.8" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="387.8" x2="412.8" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="393.3" x2="412.8" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="398.9" x2="412.8" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="404.4" x2="412.8" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="410.0" x2="412.8" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="360.0" x2="453.0" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="365.6" x2="453.0" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="371.1" x2="453.0" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="376.7" x2="453.0" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="382.2" x2="453.0" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="387.8" x2="453.0" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="393.3" x2="453.0" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="398.9" x2="453.0" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="404.4" x2="453.0" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="410.0" x2="453.0" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<rect x="411.4" y="364.8" width="17.2" height="34.3" fill="#fff" stroke="#262626" stroke-width="1.2" />
+<line x1="411.4" y1="364.8" x2="428.6" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="428.6" y1="364.8" x2="411.4" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<text x="420.0" y="414.0" font-size="7.2" text-anchor="middle" fill="#335" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >лестница+лифт</text>
+</g>
+<clipPath id="clip2"><rect x="453.0" y="176.0" width="726.0" height="660.0"/></clipPath>
+<g clip-path="url(#clip2)">
+<rect x="387.0" y="220.0" width="858.0" height="66.0" fill="#fbfaf4" stroke="none" stroke-width="1.2" />
+<rect x="387.0" y="286.0" width="858.0" height="44.0" fill="#dbe9f7" stroke="none" stroke-width="1.2" />
+<rect x="387.0" y="330.0" width="858.0" height="66.0" fill="#fbfaf4" stroke="none" stroke-width="1.2" />
+<line x1="387.0" y1="220.0" x2="1245.0" y2="220.0" stroke="#262626" stroke-width="3.6" stroke-linecap="butt"/>
+<line x1="387.0" y1="396.0" x2="1245.0" y2="396.0" stroke="#262626" stroke-width="3.6" stroke-linecap="butt"/>
+<line x1="387.0" y1="286.0" x2="1245.0" y2="286.0" stroke="#262626" stroke-width="1.4" stroke-linecap="butt"/>
+<line x1="387.0" y1="330.0" x2="1245.0" y2="330.0" stroke="#262626" stroke-width="1.4" stroke-linecap="butt"/>
+<line x1="486.0" y1="220.0" x2="486.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="552.0" y1="220.0" x2="552.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="618.0" y1="220.0" x2="618.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="750.0" y1="220.0" x2="750.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="948.0" y1="220.0" x2="948.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1146.0" y1="220.0" x2="1146.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1165.8" y1="220.0" x2="1165.8" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="486.0" y1="330.0" x2="486.0" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="750.0" y1="330.0" x2="750.0" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="882.0" y1="330.0" x2="882.0" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1014.0" y1="330.0" x2="1014.0" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1149.3" y1="330.0" x2="1149.3" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<rect x="492.6" y="224.4" width="59.4" height="50.6" fill="#ffe08a" stroke="#262626" stroke-width="1.2" />
+<rect x="1147.7" y="224.4" width="16.5" height="50.6" fill="#ffe08a" stroke="#262626" stroke-width="1.2" />
+<rect x="387.0" y="352.0" width="66.0" height="66.0" fill="#e6eedc" stroke="#262626" stroke-width="2.2" />
+<line x1="393.0" y1="360.0" x2="412.8" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="365.6" x2="412.8" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="371.1" x2="412.8" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="376.7" x2="412.8" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="382.2" x2="412.8" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="387.8" x2="412.8" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="393.3" x2="412.8" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="398.9" x2="412.8" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="404.4" x2="412.8" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="410.0" x2="412.8" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="360.0" x2="453.0" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="365.6" x2="453.0" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="371.1" x2="453.0" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="376.7" x2="453.0" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="382.2" x2="453.0" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="387.8" x2="453.0" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="393.3" x2="453.0" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="398.9" x2="453.0" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="404.4" x2="453.0" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="410.0" x2="453.0" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<rect x="411.4" y="364.8" width="17.2" height="34.3" fill="#fff" stroke="#262626" stroke-width="1.2" />
+<line x1="411.4" y1="364.8" x2="428.6" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="428.6" y1="364.8" x2="411.4" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<text x="420.0" y="414.0" font-size="7.2" text-anchor="middle" fill="#335" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >лестница+лифт</text>
+<rect x="1179.0" y="352.0" width="66.0" height="66.0" fill="#e6eedc" stroke="#262626" stroke-width="2.2" />
+<line x1="1185.0" y1="360.0" x2="1204.8" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="365.6" x2="1204.8" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="371.1" x2="1204.8" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="376.7" x2="1204.8" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="382.2" x2="1204.8" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="387.8" x2="1204.8" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="393.3" x2="1204.8" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="398.9" x2="1204.8" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="404.4" x2="1204.8" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="410.0" x2="1204.8" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="360.0" x2="1245.0" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="365.6" x2="1245.0" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="371.1" x2="1245.0" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="376.7" x2="1245.0" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="382.2" x2="1245.0" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="387.8" x2="1245.0" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="393.3" x2="1245.0" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="398.9" x2="1245.0" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="404.4" x2="1245.0" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="410.0" x2="1245.0" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<rect x="1203.4" y="364.8" width="17.2" height="34.3" fill="#fff" stroke="#262626" stroke-width="1.2" />
+<line x1="1203.4" y1="364.8" x2="1220.6" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1220.6" y1="364.8" x2="1203.4" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<text x="1212.0" y="414.0" font-size="7.2" text-anchor="middle" fill="#335" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >лестница+лифт</text>
+</g>
+<clipPath id="clip3"><rect x="1179.0" y="176.0" width="858.0" height="660.0"/></clipPath>
+<g clip-path="url(#clip3)">
+<rect x="1179.0" y="220.0" width="858.0" height="66.0" fill="#fbfaf4" stroke="none" stroke-width="1.2" />
+<rect x="1179.0" y="286.0" width="858.0" height="66.0" fill="#dbe9f7" stroke="none" stroke-width="1.2" />
+<rect x="1179.0" y="352.0" width="858.0" height="66.0" fill="#fbfaf4" stroke="none" stroke-width="1.2" />
+<line x1="1179.0" y1="220.0" x2="2037.0" y2="220.0" stroke="#262626" stroke-width="3.6" stroke-linecap="butt"/>
+<line x1="1179.0" y1="418.0" x2="2037.0" y2="418.0" stroke="#262626" stroke-width="3.6" stroke-linecap="butt"/>
+<line x1="1179.0" y1="286.0" x2="2037.0" y2="286.0" stroke="#262626" stroke-width="1.4" stroke-linecap="butt"/>
+<line x1="1179.0" y1="352.0" x2="2037.0" y2="352.0" stroke="#262626" stroke-width="1.4" stroke-linecap="butt"/>
+<line x1="1245.0" y1="220.0" x2="1245.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1334.1" y1="220.0" x2="1334.1" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1674.0" y1="220.0" x2="1674.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1872.0" y1="220.0" x2="1872.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1938.0" y1="220.0" x2="1938.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1971.0" y1="220.0" x2="1971.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1278.0" y1="352.0" x2="1278.0" y2="418.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1344.0" y1="352.0" x2="1344.0" y2="418.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1872.0" y1="352.0" x2="1872.0" y2="418.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<rect x="1875.3" y="224.4" width="59.4" height="50.6" fill="#ffe08a" stroke="#262626" stroke-width="1.2" />
+<text x="1905.0" y="251.9" font-size="13" text-anchor="middle" fill="#8a5a00" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif" >?</text>
+<rect x="1179.0" y="352.0" width="66.0" height="66.0" fill="#e6eedc" stroke="#262626" stroke-width="2.2" />
+<line x1="1185.0" y1="360.0" x2="1204.8" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="365.6" x2="1204.8" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="371.1" x2="1204.8" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="376.7" x2="1204.8" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="382.2" x2="1204.8" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="387.8" x2="1204.8" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="393.3" x2="1204.8" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="398.9" x2="1204.8" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="404.4" x2="1204.8" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="410.0" x2="1204.8" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="360.0" x2="1245.0" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="365.6" x2="1245.0" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="371.1" x2="1245.0" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="376.7" x2="1245.0" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="382.2" x2="1245.0" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="387.8" x2="1245.0" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="393.3" x2="1245.0" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="398.9" x2="1245.0" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="404.4" x2="1245.0" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="410.0" x2="1245.0" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<rect x="1203.4" y="364.8" width="17.2" height="34.3" fill="#fff" stroke="#262626" stroke-width="1.2" />
+<line x1="1203.4" y1="364.8" x2="1220.6" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1220.6" y1="364.8" x2="1203.4" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<text x="1212.0" y="414.0" font-size="7.2" text-anchor="middle" fill="#335" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >лестница+лифт</text>
+<rect x="1971.0" y="352.0" width="66.0" height="66.0" fill="#e6eedc" stroke="#262626" stroke-width="2.2" />
+<line x1="1977.0" y1="360.0" x2="1996.8" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="365.6" x2="1996.8" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="371.1" x2="1996.8" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="376.7" x2="1996.8" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="382.2" x2="1996.8" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="387.8" x2="1996.8" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="393.3" x2="1996.8" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="398.9" x2="1996.8" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="404.4" x2="1996.8" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="410.0" x2="1996.8" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="360.0" x2="2037.0" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="365.6" x2="2037.0" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="371.1" x2="2037.0" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="376.7" x2="2037.0" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="382.2" x2="2037.0" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="387.8" x2="2037.0" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="393.3" x2="2037.0" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="398.9" x2="2037.0" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="404.4" x2="2037.0" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="410.0" x2="2037.0" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<rect x="1995.4" y="364.8" width="17.2" height="34.3" fill="#fff" stroke="#262626" stroke-width="1.2" />
+<line x1="1995.4" y1="364.8" x2="2012.6" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="2012.6" y1="364.8" x2="1995.4" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<text x="2004.0" y="414.0" font-size="7.2" text-anchor="middle" fill="#335" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >лестница+лифт</text>
+<rect x="1542.0" y="220.0" width="132.0" height="314.6" fill="#fff0c4" stroke="none" stroke-width="1.2" />
+<line x1="1542.0" y1="418.0" x2="1542.0" y2="534.6" stroke="#262626" stroke-width="3.4" stroke-linecap="butt"/>
+<line x1="1674.0" y1="418.0" x2="1674.0" y2="534.6" stroke="#262626" stroke-width="3.4" stroke-linecap="butt"/>
+<line x1="1542.0" y1="220.0" x2="1542.0" y2="286.0" stroke="#262626" stroke-width="2.6" stroke-linecap="butt"/>
+<line x1="1674.0" y1="220.0" x2="1674.0" y2="286.0" stroke="#262626" stroke-width="2.6" stroke-linecap="butt"/>
+<line x1="1544.5" y1="534.6" x2="1572.5" y2="534.6" stroke="#1c8a3c" stroke-width="1.2" stroke-dasharray="5 3" stroke-linecap="butt"/>
+<line x1="1577.5" y1="534.6" x2="1605.5" y2="534.6" stroke="#1c8a3c" stroke-width="1.2" stroke-dasharray="5 3" stroke-linecap="butt"/>
+<line x1="1610.5" y1="534.6" x2="1638.5" y2="534.6" stroke="#1c8a3c" stroke-width="1.2" stroke-dasharray="5 3" stroke-linecap="butt"/>
+<line x1="1643.5" y1="534.6" x2="1671.5" y2="534.6" stroke="#1c8a3c" stroke-width="1.2" stroke-dasharray="5 3" stroke-linecap="butt"/>
+<line x1="1542.0" y1="534.6" x2="1674.0" y2="534.6" stroke="#262626" stroke-width="3.0" stroke-linecap="butt"/>
+<rect x="1536.0" y="536.6" width="144.0" height="99.2" fill="#f2f2f2" stroke="#777" stroke-width="1.0" stroke-dasharray="4 3"/>
+<line x1="1536.0" y1="556.4" x2="1680.0" y2="556.4" stroke="#999" stroke-width="0.6" stroke-linecap="butt"/>
+<line x1="1536.0" y1="576.3" x2="1680.0" y2="576.3" stroke="#999" stroke-width="0.6" stroke-linecap="butt"/>
+<line x1="1536.0" y1="596.1" x2="1680.0" y2="596.1" stroke="#999" stroke-width="0.6" stroke-linecap="butt"/>
+<line x1="1536.0" y1="616.0" x2="1680.0" y2="616.0" stroke="#999" stroke-width="0.6" stroke-linecap="butt"/>
+<text x="1608.0" y="558.6" font-size="9" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >крыльцо</text>
+<text x="1608.0" y="374.0" font-size="10" text-anchor="middle" fill="#6b4a00" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif" >ВЕСТИБЮЛЬ</text>
+<text x="1608.0" y="391.6" font-size="9" text-anchor="middle" fill="#6b4a00" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >главный вход</text>
+<text x="1608.0" y="255.2" font-size="9" text-anchor="middle" fill="#6b4a00" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >холл</text>
+<rect x="1553.0" y="514.6" width="44.0" height="13.0" fill="#1c8a3c" stroke="none" stroke-width="1.2" />
+<text x="1575.0" y="524.6" font-size="8" text-anchor="middle" fill="#fff" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif" >ВЫХОД</text>
+<rect x="1619.0" y="514.6" width="44.0" height="13.0" fill="#1c8a3c" stroke="none" stroke-width="1.2" />
+<text x="1641.0" y="524.6" font-size="8" text-anchor="middle" fill="#fff" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif" >ВЫХОД</text>
+<rect x="1344.0" y="191.4" width="112.2" height="28.6" fill="#eee" stroke="#777" stroke-width="0.9" />
+<line x1="1344.0" y1="195.5" x2="1456.2" y2="195.5" stroke="#999" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="1344.0" y1="199.6" x2="1456.2" y2="199.6" stroke="#999" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="1344.0" y1="203.7" x2="1456.2" y2="203.7" stroke="#999" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="1344.0" y1="207.7" x2="1456.2" y2="207.7" stroke="#999" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="1344.0" y1="211.8" x2="1456.2" y2="211.8" stroke="#999" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="1344.0" y1="215.9" x2="1456.2" y2="215.9" stroke="#999" stroke-width="0.5" stroke-linecap="butt"/>
+<rect x="1720.2" y="191.4" width="105.6" height="28.6" fill="#eee" stroke="#777" stroke-width="0.9" />
+<line x1="1720.2" y1="195.5" x2="1825.8" y2="195.5" stroke="#999" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="1720.2" y1="199.6" x2="1825.8" y2="199.6" stroke="#999" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="1720.2" y1="203.7" x2="1825.8" y2="203.7" stroke="#999" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="1720.2" y1="207.7" x2="1825.8" y2="207.7" stroke="#999" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="1720.2" y1="211.8" x2="1825.8" y2="211.8" stroke="#999" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="1720.2" y1="215.9" x2="1825.8" y2="215.9" stroke="#999" stroke-width="0.5" stroke-linecap="butt"/>
+<rect x="1740.0" y="418.0" width="132.0" height="35.2" fill="none" stroke="#262626" stroke-width="2.0" />
+<text x="1806.0" y="442.2" font-size="8" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >пристройка</text>
+<line x1="1674.0" y1="407.0" x2="1740.0" y2="352.0" stroke="#262626" stroke-width="2.2" stroke-linecap="butt"/>
+</g>
+<defs><pattern id="hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="9" height="9" fill="#cfcfcf"/><line x1="0" y1="0" x2="0" y2="9" stroke="#b3b3b3" stroke-width="3"/></pattern></defs>
+<rect x="2037.0" y="220.0" width="726.0" height="176.0" fill="url(#hatch)" stroke="#666" stroke-width="3.0" />
+<rect x="2290.0" y="290.0" width="220.0" height="36.0" fill="#f4f4f4" stroke="#888" stroke-width="1.0" />
+<text x="2400.0" y="309.0" font-size="16" text-anchor="middle" fill="#444" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif" >CREATIVE HUBS</text>
+<clipPath id="clip5"><rect x="2763.0" y="176.0" width="403.7" height="660.0"/></clipPath>
+<g clip-path="url(#clip5)">
+<rect x="2763.0" y="220.0" width="381.7" height="66.0" fill="#fbfaf4" stroke="none" stroke-width="1.2" />
+<rect x="2763.0" y="286.0" width="381.7" height="44.0" fill="#dbe9f7" stroke="none" stroke-width="1.2" />
+<rect x="2763.0" y="330.0" width="381.7" height="66.0" fill="#fbfaf4" stroke="none" stroke-width="1.2" />
+<line x1="2763.0" y1="220.0" x2="3144.7" y2="220.0" stroke="#262626" stroke-width="3.6" stroke-linecap="butt"/>
+<line x1="2763.0" y1="396.0" x2="3144.7" y2="396.0" stroke="#262626" stroke-width="3.6" stroke-linecap="butt"/>
+<line x1="2763.0" y1="286.0" x2="3144.7" y2="286.0" stroke="#262626" stroke-width="1.4" stroke-linecap="butt"/>
+<line x1="2763.0" y1="330.0" x2="3144.7" y2="330.0" stroke="#262626" stroke-width="1.4" stroke-linecap="butt"/>
+<line x1="3144.7" y1="220.0" x2="3144.7" y2="396.0" stroke="#262626" stroke-width="3.6" stroke-linecap="butt"/>
+<line x1="2862.0" y1="220.0" x2="2862.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="2928.0" y1="220.0" x2="2928.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="3060.0" y1="220.0" x2="3060.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="2862.0" y1="330.0" x2="2862.0" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="2928.0" y1="330.0" x2="2928.0" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="3060.0" y1="330.0" x2="3060.0" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<rect x="2763.0" y="352.0" width="66.0" height="66.0" fill="#e6eedc" stroke="#262626" stroke-width="2.2" />
+<line x1="2769.0" y1="360.0" x2="2788.8" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="365.6" x2="2788.8" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="371.1" x2="2788.8" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="376.7" x2="2788.8" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="382.2" x2="2788.8" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="387.8" x2="2788.8" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="393.3" x2="2788.8" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="398.9" x2="2788.8" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="404.4" x2="2788.8" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="410.0" x2="2788.8" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="360.0" x2="2829.0" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="365.6" x2="2829.0" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="371.1" x2="2829.0" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="376.7" x2="2829.0" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="382.2" x2="2829.0" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="387.8" x2="2829.0" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="393.3" x2="2829.0" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="398.9" x2="2829.0" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="404.4" x2="2829.0" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="410.0" x2="2829.0" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<rect x="2787.4" y="364.8" width="17.2" height="34.3" fill="#fff" stroke="#262626" stroke-width="1.2" />
+<line x1="2787.4" y1="364.8" x2="2804.6" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="2804.6" y1="364.8" x2="2787.4" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<text x="2796.0" y="414.0" font-size="7.2" text-anchor="middle" fill="#335" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >лестница+лифт</text>
+<rect x="3144.7" y="286.0" width="13.2" height="44.0" fill="#dbe9f7" stroke="#262626" stroke-width="2.0" />
+</g>
+<rect x="73.5" y="220.0" width="280.5" height="176.0" fill="#ffd9b3" fill-opacity="0.65" stroke="none" stroke-width="1.2"/>
+<rect x="354.0" y="220.0" width="132.0" height="66.0" fill="#ffd9b3" fill-opacity="0.65" stroke="none" stroke-width="1.2"/>
+<text x="213.8" y="313.2" font-size="15" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">СТОЛОВАЯ</text>
+<text x="522.3" y="252.8" font-size="9" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">Туалет</text>
+<text x="522.3" y="267.1" font-size="9" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">м.</text>
+<text x="585.0" y="257.6" font-size="13" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">101</text>
+<text x="684.0" y="257.6" font-size="13" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">103</text>
+<text x="849.0" y="257.6" font-size="13" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">105</text>
+<text x="1047.0" y="257.6" font-size="13" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">107</text>
+<text x="1155.9" y="255.8" font-size="8" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif" transform="rotate(-90 1155.9 253.0)">Туалет ж.</text>
+<rect x="1165.8" y="220.0" width="79.2" height="66.0" fill="#e4d9f5" fill-opacity="0.75" stroke="none" stroke-width="1.2"/>
+<text x="1205.4" y="256.5" font-size="10" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">Гардероб</text>
+<text x="618.0" y="367.6" font-size="13" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">100</text>
+<text x="816.0" y="367.2" font-size="12" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">102</text>
+<text x="948.0" y="367.2" font-size="12" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">104</text>
+<text x="1081.7" y="367.2" font-size="12" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">106</text>
+<text x="1164.2" y="366.1" font-size="9" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">119</text>
+<line x1="1245.0" y1="286.0" x2="1245.0" y2="330.0" stroke="#c0392b" stroke-width="4" stroke-dasharray="5 3"/>
+<text x="1256.0" y="311.1" font-size="9" text-anchor="middle" fill="#c0392b" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" transform="rotate(-90 1256.0 308.0)">турникет</text>
+<line x1="1971.0" y1="286.0" x2="1971.0" y2="330.0" stroke="#c0392b" stroke-width="4" stroke-dasharray="5 3"/>
+<text x="1960.0" y="311.1" font-size="9" text-anchor="middle" fill="#c0392b" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" transform="rotate(-90 1960.0 308.0)">турникет</text>
+<rect x="1971.0" y="220.0" width="66.0" height="66.0" fill="#f1f1f1" fill-opacity="0.95" stroke="#777" stroke-width="1.2"/>
+<text x="2004.0" y="257.6" font-size="13" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">СБ</text>
+<rect x="2862.0" y="220.0" width="282.7" height="176.0" fill="#d7f0d0" fill-opacity="0.6" stroke="none" stroke-width="1.2"/>
+<text x="3003.4" y="312.9" font-size="14" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">БИБЛИОТЕКА</text>
+<rect x="2763.0" y="220.0" width="99.0" height="66.0" fill="#fbd5d5" fill-opacity="0.6" stroke="none" stroke-width="1.2"/>
+<text x="2812.5" y="257.9" font-size="14" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">121</text>
+<circle cx="90.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="90.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >1</text>
+<circle cx="156.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="156.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >2</text>
+<circle cx="222.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="222.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >3</text>
+<circle cx="288.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="288.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >4</text>
+<circle cx="354.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="354.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >5</text>
+<circle cx="387.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="387.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<circle cx="453.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="453.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >7</text>
+<circle cx="486.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="486.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >8</text>
+<circle cx="552.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="552.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >9</text>
+<circle cx="618.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="618.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >10</text>
+<circle cx="684.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="684.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >11</text>
+<circle cx="750.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="750.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >12</text>
+<circle cx="816.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="816.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >13</text>
+<circle cx="882.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="882.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >14</text>
+<circle cx="948.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="948.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >15</text>
+<circle cx="1014.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1014.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >16</text>
+<circle cx="1080.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1080.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >17</text>
+<circle cx="1146.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1146.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >18</text>
+<circle cx="1179.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1179.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >19</text>
+<circle cx="1245.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1245.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >20</text>
+<circle cx="1278.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1278.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >21</text>
+<circle cx="1344.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1344.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >22</text>
+<circle cx="1410.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1410.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >23</text>
+<circle cx="1476.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1476.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >24</text>
+<circle cx="1542.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1542.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >25</text>
+<circle cx="1608.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1608.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >26</text>
+<circle cx="1674.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1674.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >27</text>
+<circle cx="1740.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1740.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >28</text>
+<circle cx="1806.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1806.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >29</text>
+<circle cx="1872.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1872.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >30</text>
+<circle cx="1938.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1938.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >31</text>
+<circle cx="1971.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1971.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >32</text>
+<circle cx="2037.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2037.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >33</text>
+<circle cx="2070.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2070.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >34</text>
+<circle cx="2136.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2136.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >35</text>
+<circle cx="2202.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2202.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >36</text>
+<circle cx="2268.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2268.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >37</text>
+<circle cx="2334.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2334.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >38</text>
+<circle cx="2400.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2400.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >39</text>
+<circle cx="2466.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2466.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >40</text>
+<circle cx="2532.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2532.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >41</text>
+<circle cx="2598.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2598.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >42</text>
+<circle cx="2664.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2664.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >43</text>
+<circle cx="2730.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2730.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >44</text>
+<circle cx="2763.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2763.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >45</text>
+<circle cx="2829.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2829.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >46</text>
+<circle cx="2862.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2862.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >47</text>
+<circle cx="2928.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2928.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >48</text>
+<circle cx="2994.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2994.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >49</text>
+<circle cx="3060.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="3060.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >50</text>
+<circle cx="3126.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="3126.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >51</text>
+<text x="123.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="189.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="255.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="321.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="370.5" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >3</text>
+<text x="420.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="469.5" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >3</text>
+<text x="519.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="585.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="651.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="717.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="783.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="849.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="915.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="981.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1047.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1113.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1162.5" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >3</text>
+<text x="1212.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1261.5" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >3</text>
+<text x="1311.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1377.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1443.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1509.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1575.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1641.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1707.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1773.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1839.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1905.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1954.5" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >3</text>
+<text x="2004.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2053.5" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >3</text>
+<text x="2103.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2169.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2235.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2301.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2367.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2433.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2499.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2565.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2631.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2697.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2746.5" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >3</text>
+<text x="2796.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2845.5" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >3</text>
+<text x="2895.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2961.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="3027.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="3093.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="50.0" y="172.4" font-size="9" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >оси</text>
+<text x="50.0" y="155.4" font-size="9" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >м</text>
+<text x="24.0" y="665.5" font-size="12" text-anchor="start" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif" >Условные обозначения</text>
+<rect x="24.0" y="674.5" width="20.0" height="13.0" fill="#dbe9f7" stroke="#262626" stroke-width="1.0" />
+<text x="52.0" y="685.5" font-size="11" text-anchor="start" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >коридор</text>
+<rect x="24.0" y="694.5" width="20.0" height="13.0" fill="#fbfaf4" stroke="#262626" stroke-width="1.0" />
+<text x="52.0" y="705.5" font-size="11" text-anchor="start" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >помещения (перегородки по плану эвакуации)</text>
+<rect x="24.0" y="714.5" width="20.0" height="13.0" fill="#e6eedc" stroke="#262626" stroke-width="1.0" />
+<text x="52.0" y="725.5" font-size="11" text-anchor="start" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >лестничный узел с лифтом</text>
+<rect x="24.0" y="734.5" width="20.0" height="13.0" fill="#ffe08a" stroke="#262626" stroke-width="1.0" />
+<text x="52.0" y="745.5" font-size="11" text-anchor="start" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >малые помещения (возможно санузлы) — нужно подтвердить</text>
+<rect x="24.0" y="754.5" width="20.0" height="13.0" fill="#fff0c4" stroke="#262626" stroke-width="1.0" />
+<text x="52.0" y="765.5" font-size="11" text-anchor="start" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >вестибюль и главный вход (только 1 этаж, блок 3)</text>
+<rect x="24.0" y="774.5" width="20.0" height="13.0" fill="#cfcfcf" stroke="#262626" stroke-width="1.0" />
+<text x="52.0" y="785.5" font-size="11" text-anchor="start" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >закрытая зона (студентам нельзя, плана нет)</text>
+<rect x="24.0" y="794.5" width="20.0" height="13.0" fill="#ffffff" stroke="#262626" stroke-width="1.0" />
+<text x="52.0" y="805.5" font-size="11" text-anchor="start" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >названия комнат 1 этажа — по вашему наброску, положение примерное (блоки 1, 2, 4, 5)</text>
+<text x="24.0" y="831.5" font-size="11" text-anchor="start" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >Числа в кружках — оси здания (сверху — расстояние между осями, м). Буквы слева — оси по глубине здания.</text>
+<text x="24.0" y="849.5" font-size="11" text-anchor="start" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >Номера аудиторий на чертеже пока не нанесены: их нужно будет привязать по списку студента.</text>
+</svg><svg class="ov" id="ov1" xmlns="http://www.w3.org/2000/svg"></svg></div>
+        <div class="planbox" id="plan2" data-floor="2"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 85 3204 355">
+<rect width="3204" height="635" fill="#ffffff"/>
+<text x="24.0" y="34.0" font-size="22" text-anchor="start" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif" >КазГАСА · Учебный корпус · 2 этаж (общий чертёж, блоки 1–5)</text>
+<text x="24.0" y="56.0" font-size="11" text-anchor="start" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >Схематичный чертёж по планам эвакуации, масштаб по осям, расстояния в метрах. Предварительный: перегородки и малые помещения нужно сверить со зданием.</text>
+<rect x="73.5" y="96.0" width="379.5" height="24.0" fill="#eef1f5" stroke="#8892a0" stroke-width="1.0" />
+<text x="263.2" y="112.0" font-size="12" text-anchor="middle" fill="#333" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif" >БЛОК 1</text>
+<rect x="453.0" y="96.0" width="726.0" height="24.0" fill="#eef1f5" stroke="#8892a0" stroke-width="1.0" />
+<text x="816.0" y="112.0" font-size="12" text-anchor="middle" fill="#333" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif" >БЛОК 2</text>
+<rect x="1179.0" y="96.0" width="858.0" height="24.0" fill="#eef1f5" stroke="#8892a0" stroke-width="1.0" />
+<text x="1608.0" y="112.0" font-size="12" text-anchor="middle" fill="#333" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif" >БЛОК 3</text>
+<rect x="2037.0" y="96.0" width="726.0" height="24.0" fill="#eef1f5" stroke="#8892a0" stroke-width="1.0" />
+<text x="2400.0" y="112.0" font-size="12" text-anchor="middle" fill="#333" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif" >БЛОК 4</text>
+<rect x="2763.0" y="96.0" width="403.7" height="24.0" fill="#eef1f5" stroke="#8892a0" stroke-width="1.0" />
+<text x="2964.8" y="112.0" font-size="12" text-anchor="middle" fill="#333" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif" >БЛОК 5</text>
+<line x1="90.0" y1="179.4" x2="90.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="156.0" y1="179.4" x2="156.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="222.0" y1="179.4" x2="222.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="288.0" y1="179.4" x2="288.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="354.0" y1="179.4" x2="354.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="387.0" y1="179.4" x2="387.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="453.0" y1="179.4" x2="453.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="486.0" y1="179.4" x2="486.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="552.0" y1="179.4" x2="552.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="618.0" y1="179.4" x2="618.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="684.0" y1="179.4" x2="684.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="750.0" y1="179.4" x2="750.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="816.0" y1="179.4" x2="816.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="882.0" y1="179.4" x2="882.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="948.0" y1="179.4" x2="948.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1014.0" y1="179.4" x2="1014.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1080.0" y1="179.4" x2="1080.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1146.0" y1="179.4" x2="1146.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1179.0" y1="179.4" x2="1179.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1245.0" y1="179.4" x2="1245.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1278.0" y1="179.4" x2="1278.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1344.0" y1="179.4" x2="1344.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1410.0" y1="179.4" x2="1410.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1476.0" y1="179.4" x2="1476.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1542.0" y1="179.4" x2="1542.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1608.0" y1="179.4" x2="1608.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1674.0" y1="179.4" x2="1674.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1740.0" y1="179.4" x2="1740.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1806.0" y1="179.4" x2="1806.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1872.0" y1="179.4" x2="1872.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1938.0" y1="179.4" x2="1938.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="1971.0" y1="179.4" x2="1971.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2037.0" y1="179.4" x2="2037.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2070.0" y1="179.4" x2="2070.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2136.0" y1="179.4" x2="2136.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2202.0" y1="179.4" x2="2202.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2268.0" y1="179.4" x2="2268.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2334.0" y1="179.4" x2="2334.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2400.0" y1="179.4" x2="2400.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2466.0" y1="179.4" x2="2466.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2532.0" y1="179.4" x2="2532.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2598.0" y1="179.4" x2="2598.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2664.0" y1="179.4" x2="2664.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2730.0" y1="179.4" x2="2730.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2763.0" y1="179.4" x2="2763.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2829.0" y1="179.4" x2="2829.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2862.0" y1="179.4" x2="2862.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2928.0" y1="179.4" x2="2928.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="2994.0" y1="179.4" x2="2994.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="3060.0" y1="179.4" x2="3060.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="3126.0" y1="179.4" x2="3126.0" y2="424.0" stroke="#b4b9c0" stroke-width="0.5" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="60.0" y1="220.0" x2="3148.7" y2="220.0" stroke="#b4b9c0" stroke-width="0.4" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="60.0" y1="286.0" x2="3148.7" y2="286.0" stroke="#b4b9c0" stroke-width="0.4" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="60.0" y1="330.0" x2="3148.7" y2="330.0" stroke="#b4b9c0" stroke-width="0.4" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="60.0" y1="352.0" x2="3148.7" y2="352.0" stroke="#b4b9c0" stroke-width="0.4" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="60.0" y1="396.0" x2="3148.7" y2="396.0" stroke="#b4b9c0" stroke-width="0.4" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<line x1="60.0" y1="418.0" x2="3148.7" y2="418.0" stroke="#b4b9c0" stroke-width="0.4" stroke-dasharray="4 3" stroke-linecap="butt"/>
+<circle cx="50.0" cy="220.0" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="50.0" y="223.6" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >Г</text>
+<circle cx="50.0" cy="286.0" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="50.0" y="289.6" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >В</text>
+<circle cx="50.0" cy="330.0" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="50.0" y="333.6" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >Б</text>
+<circle cx="50.0" cy="352.0" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="50.0" y="355.6" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >Б*</text>
+<circle cx="50.0" cy="396.0" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="50.0" y="399.6" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >А</text>
+<circle cx="50.0" cy="418.0" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="50.0" y="421.6" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >А*</text>
+<clipPath id="f2clip1"><rect x="73.5" y="176.0" width="379.5" height="660.0"/></clipPath>
+<g clip-path="url(#f2clip1)">
+<rect x="73.5" y="220.0" width="379.5" height="66.0" fill="#fbfaf4" stroke="none" stroke-width="1.2" />
+<rect x="73.5" y="286.0" width="379.5" height="44.0" fill="#dbe9f7" stroke="none" stroke-width="1.2" />
+<rect x="73.5" y="330.0" width="379.5" height="66.0" fill="#fbfaf4" stroke="none" stroke-width="1.2" />
+<line x1="73.5" y1="220.0" x2="453.0" y2="220.0" stroke="#262626" stroke-width="3.6" stroke-linecap="butt"/>
+<line x1="73.5" y1="396.0" x2="453.0" y2="396.0" stroke="#262626" stroke-width="3.6" stroke-linecap="butt"/>
+<line x1="73.5" y1="286.0" x2="453.0" y2="286.0" stroke="#262626" stroke-width="1.4" stroke-linecap="butt"/>
+<line x1="73.5" y1="330.0" x2="453.0" y2="330.0" stroke="#262626" stroke-width="1.4" stroke-linecap="butt"/>
+<line x1="73.5" y1="220.0" x2="73.5" y2="396.0" stroke="#262626" stroke-width="3.6" stroke-linecap="butt"/>
+<line x1="222.0" y1="220.0" x2="222.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="354.0" y1="220.0" x2="354.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="354.0" y1="330.0" x2="354.0" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<rect x="387.0" y="352.0" width="66.0" height="66.0" fill="#e6eedc" stroke="#262626" stroke-width="2.2" />
+<line x1="393.0" y1="360.0" x2="412.8" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="365.6" x2="412.8" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="371.1" x2="412.8" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="376.7" x2="412.8" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="382.2" x2="412.8" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="387.8" x2="412.8" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="393.3" x2="412.8" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="398.9" x2="412.8" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="404.4" x2="412.8" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="410.0" x2="412.8" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="360.0" x2="453.0" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="365.6" x2="453.0" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="371.1" x2="453.0" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="376.7" x2="453.0" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="382.2" x2="453.0" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="387.8" x2="453.0" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="393.3" x2="453.0" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="398.9" x2="453.0" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="404.4" x2="453.0" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="410.0" x2="453.0" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<rect x="411.4" y="364.8" width="17.2" height="34.3" fill="#fff" stroke="#262626" stroke-width="1.2" />
+<line x1="411.4" y1="364.8" x2="428.6" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="428.6" y1="364.8" x2="411.4" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<text x="420.0" y="414.0" font-size="7.2" text-anchor="middle" fill="#335" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >лестница+лифт</text>
+</g>
+<clipPath id="f2clip2"><rect x="453.0" y="176.0" width="726.0" height="660.0"/></clipPath>
+<g clip-path="url(#f2clip2)">
+<rect x="387.0" y="220.0" width="858.0" height="66.0" fill="#fbfaf4" stroke="none" stroke-width="1.2" />
+<rect x="387.0" y="286.0" width="858.0" height="44.0" fill="#dbe9f7" stroke="none" stroke-width="1.2" />
+<rect x="387.0" y="330.0" width="858.0" height="66.0" fill="#fbfaf4" stroke="none" stroke-width="1.2" />
+<line x1="387.0" y1="220.0" x2="1245.0" y2="220.0" stroke="#262626" stroke-width="3.6" stroke-linecap="butt"/>
+<line x1="387.0" y1="396.0" x2="1245.0" y2="396.0" stroke="#262626" stroke-width="3.6" stroke-linecap="butt"/>
+<line x1="387.0" y1="286.0" x2="1245.0" y2="286.0" stroke="#262626" stroke-width="1.4" stroke-linecap="butt"/>
+<line x1="387.0" y1="330.0" x2="1245.0" y2="330.0" stroke="#262626" stroke-width="1.4" stroke-linecap="butt"/>
+<line x1="486.0" y1="220.0" x2="486.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="750.0" y1="220.0" x2="750.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="849.0" y1="220.0" x2="849.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="948.0" y1="220.0" x2="948.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1080.0" y1="220.0" x2="1080.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1146.0" y1="220.0" x2="1146.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="486.0" y1="330.0" x2="486.0" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="684.0" y1="330.0" x2="684.0" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="849.0" y1="330.0" x2="849.0" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1047.0" y1="330.0" x2="1047.0" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1146.0" y1="330.0" x2="1146.0" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<rect x="492.6" y="224.4" width="59.4" height="50.6" fill="#ffe08a" stroke="#262626" stroke-width="1.2" />
+<rect x="1086.6" y="224.4" width="56.1" height="50.6" fill="#ffe08a" stroke="#262626" stroke-width="1.2" />
+<rect x="387.0" y="352.0" width="66.0" height="66.0" fill="#e6eedc" stroke="#262626" stroke-width="2.2" />
+<line x1="393.0" y1="360.0" x2="412.8" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="365.6" x2="412.8" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="371.1" x2="412.8" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="376.7" x2="412.8" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="382.2" x2="412.8" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="387.8" x2="412.8" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="393.3" x2="412.8" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="398.9" x2="412.8" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="404.4" x2="412.8" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="393.0" y1="410.0" x2="412.8" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="360.0" x2="453.0" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="365.6" x2="453.0" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="371.1" x2="453.0" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="376.7" x2="453.0" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="382.2" x2="453.0" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="387.8" x2="453.0" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="393.3" x2="453.0" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="398.9" x2="453.0" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="404.4" x2="453.0" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="433.2" y1="410.0" x2="453.0" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<rect x="411.4" y="364.8" width="17.2" height="34.3" fill="#fff" stroke="#262626" stroke-width="1.2" />
+<line x1="411.4" y1="364.8" x2="428.6" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="428.6" y1="364.8" x2="411.4" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<text x="420.0" y="414.0" font-size="7.2" text-anchor="middle" fill="#335" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >лестница+лифт</text>
+<rect x="1179.0" y="352.0" width="66.0" height="66.0" fill="#e6eedc" stroke="#262626" stroke-width="2.2" />
+<line x1="1185.0" y1="360.0" x2="1204.8" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="365.6" x2="1204.8" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="371.1" x2="1204.8" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="376.7" x2="1204.8" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="382.2" x2="1204.8" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="387.8" x2="1204.8" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="393.3" x2="1204.8" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="398.9" x2="1204.8" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="404.4" x2="1204.8" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="410.0" x2="1204.8" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="360.0" x2="1245.0" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="365.6" x2="1245.0" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="371.1" x2="1245.0" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="376.7" x2="1245.0" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="382.2" x2="1245.0" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="387.8" x2="1245.0" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="393.3" x2="1245.0" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="398.9" x2="1245.0" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="404.4" x2="1245.0" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="410.0" x2="1245.0" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<rect x="1203.4" y="364.8" width="17.2" height="34.3" fill="#fff" stroke="#262626" stroke-width="1.2" />
+<line x1="1203.4" y1="364.8" x2="1220.6" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1220.6" y1="364.8" x2="1203.4" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<text x="1212.0" y="414.0" font-size="7.2" text-anchor="middle" fill="#335" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >лестница+лифт</text>
+</g>
+<clipPath id="f2clip3"><rect x="1179.0" y="176.0" width="858.0" height="660.0"/></clipPath>
+<g clip-path="url(#f2clip3)">
+<rect x="1179.0" y="220.0" width="858.0" height="66.0" fill="#fbfaf4" stroke="none" stroke-width="1.2" />
+<rect x="1179.0" y="286.0" width="858.0" height="66.0" fill="#dbe9f7" stroke="none" stroke-width="1.2" />
+<rect x="1179.0" y="352.0" width="858.0" height="66.0" fill="#fbfaf4" stroke="none" stroke-width="1.2" />
+<line x1="1179.0" y1="220.0" x2="2037.0" y2="220.0" stroke="#262626" stroke-width="3.6" stroke-linecap="butt"/>
+<line x1="1179.0" y1="418.0" x2="2037.0" y2="418.0" stroke="#262626" stroke-width="3.6" stroke-linecap="butt"/>
+<line x1="1179.0" y1="286.0" x2="2037.0" y2="286.0" stroke="#262626" stroke-width="1.4" stroke-linecap="butt"/>
+<line x1="1179.0" y1="352.0" x2="2037.0" y2="352.0" stroke="#262626" stroke-width="1.4" stroke-linecap="butt"/>
+<line x1="1278.0" y1="220.0" x2="1278.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1410.0" y1="220.0" x2="1410.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1542.0" y1="220.0" x2="1542.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1674.0" y1="220.0" x2="1674.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1806.0" y1="220.0" x2="1806.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1278.0" y1="352.0" x2="1278.0" y2="418.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1377.0" y1="352.0" x2="1377.0" y2="418.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1476.0" y1="352.0" x2="1476.0" y2="418.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1542.0" y1="352.0" x2="1542.0" y2="418.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1674.0" y1="352.0" x2="1674.0" y2="418.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1740.0" y1="352.0" x2="1740.0" y2="418.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="1839.0" y1="352.0" x2="1839.0" y2="418.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<rect x="1179.0" y="352.0" width="66.0" height="66.0" fill="#e6eedc" stroke="#262626" stroke-width="2.2" />
+<line x1="1185.0" y1="360.0" x2="1204.8" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="365.6" x2="1204.8" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="371.1" x2="1204.8" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="376.7" x2="1204.8" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="382.2" x2="1204.8" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="387.8" x2="1204.8" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="393.3" x2="1204.8" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="398.9" x2="1204.8" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="404.4" x2="1204.8" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1185.0" y1="410.0" x2="1204.8" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="360.0" x2="1245.0" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="365.6" x2="1245.0" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="371.1" x2="1245.0" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="376.7" x2="1245.0" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="382.2" x2="1245.0" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="387.8" x2="1245.0" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="393.3" x2="1245.0" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="398.9" x2="1245.0" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="404.4" x2="1245.0" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1225.2" y1="410.0" x2="1245.0" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<rect x="1203.4" y="364.8" width="17.2" height="34.3" fill="#fff" stroke="#262626" stroke-width="1.2" />
+<line x1="1203.4" y1="364.8" x2="1220.6" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="1220.6" y1="364.8" x2="1203.4" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<text x="1212.0" y="414.0" font-size="7.2" text-anchor="middle" fill="#335" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >лестница+лифт</text>
+<rect x="1971.0" y="352.0" width="66.0" height="66.0" fill="#e6eedc" stroke="#262626" stroke-width="2.2" />
+<line x1="1977.0" y1="360.0" x2="1996.8" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="365.6" x2="1996.8" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="371.1" x2="1996.8" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="376.7" x2="1996.8" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="382.2" x2="1996.8" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="387.8" x2="1996.8" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="393.3" x2="1996.8" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="398.9" x2="1996.8" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="404.4" x2="1996.8" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="410.0" x2="1996.8" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="360.0" x2="2037.0" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="365.6" x2="2037.0" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="371.1" x2="2037.0" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="376.7" x2="2037.0" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="382.2" x2="2037.0" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="387.8" x2="2037.0" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="393.3" x2="2037.0" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="398.9" x2="2037.0" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="404.4" x2="2037.0" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="410.0" x2="2037.0" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<rect x="1995.4" y="364.8" width="17.2" height="34.3" fill="#fff" stroke="#262626" stroke-width="1.2" />
+<line x1="1995.4" y1="364.8" x2="2012.6" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="2012.6" y1="364.8" x2="1995.4" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<text x="2004.0" y="414.0" font-size="7.2" text-anchor="middle" fill="#335" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >лестница+лифт</text>
+<rect x="1542.0" y="418.0" width="132.0" height="33.0" fill="#fbfaf4" stroke="#262626" stroke-width="2.2" />
+</g>
+<clipPath id="f2clip4"><rect x="2037.0" y="176.0" width="726.0" height="660.0"/></clipPath>
+<g clip-path="url(#f2clip4)">
+<rect x="1971.0" y="220.0" width="858.0" height="66.0" fill="#fbfaf4" stroke="none" stroke-width="1.2" />
+<rect x="1971.0" y="286.0" width="858.0" height="44.0" fill="#dbe9f7" stroke="none" stroke-width="1.2" />
+<rect x="1971.0" y="330.0" width="858.0" height="66.0" fill="#fbfaf4" stroke="none" stroke-width="1.2" />
+<line x1="1971.0" y1="220.0" x2="2829.0" y2="220.0" stroke="#262626" stroke-width="3.6" stroke-linecap="butt"/>
+<line x1="1971.0" y1="396.0" x2="2829.0" y2="396.0" stroke="#262626" stroke-width="3.6" stroke-linecap="butt"/>
+<line x1="1971.0" y1="286.0" x2="2829.0" y2="286.0" stroke="#262626" stroke-width="1.4" stroke-linecap="butt"/>
+<line x1="1971.0" y1="330.0" x2="2829.0" y2="330.0" stroke="#262626" stroke-width="1.4" stroke-linecap="butt"/>
+<line x1="2070.0" y1="220.0" x2="2070.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="2136.0" y1="220.0" x2="2136.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="2268.0" y1="220.0" x2="2268.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="2367.0" y1="220.0" x2="2367.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="2466.0" y1="220.0" x2="2466.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="2565.0" y1="220.0" x2="2565.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="2664.0" y1="220.0" x2="2664.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="2730.0" y1="220.0" x2="2730.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="2070.0" y1="330.0" x2="2070.0" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="2169.0" y1="330.0" x2="2169.0" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="2268.0" y1="330.0" x2="2268.0" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="2367.0" y1="330.0" x2="2367.0" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="2466.0" y1="330.0" x2="2466.0" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="2664.0" y1="330.0" x2="2664.0" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="2730.0" y1="330.0" x2="2730.0" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<rect x="2076.6" y="224.4" width="56.1" height="50.6" fill="#ffe08a" stroke="#262626" stroke-width="1.2" />
+<text x="2104.7" y="251.9" font-size="13" text-anchor="middle" fill="#8a5a00" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif" >?</text>
+<rect x="2670.6" y="224.4" width="56.1" height="50.6" fill="#ffe08a" stroke="#262626" stroke-width="1.2" />
+<text x="2698.7" y="251.9" font-size="13" text-anchor="middle" fill="#8a5a00" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif" >?</text>
+<rect x="1971.0" y="352.0" width="66.0" height="66.0" fill="#e6eedc" stroke="#262626" stroke-width="2.2" />
+<line x1="1977.0" y1="360.0" x2="1996.8" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="365.6" x2="1996.8" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="371.1" x2="1996.8" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="376.7" x2="1996.8" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="382.2" x2="1996.8" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="387.8" x2="1996.8" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="393.3" x2="1996.8" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="398.9" x2="1996.8" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="404.4" x2="1996.8" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="410.0" x2="1996.8" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="360.0" x2="2037.0" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="365.6" x2="2037.0" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="371.1" x2="2037.0" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="376.7" x2="2037.0" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="382.2" x2="2037.0" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="387.8" x2="2037.0" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="393.3" x2="2037.0" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="398.9" x2="2037.0" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="404.4" x2="2037.0" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="410.0" x2="2037.0" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<rect x="1995.4" y="364.8" width="17.2" height="34.3" fill="#fff" stroke="#262626" stroke-width="1.2" />
+<line x1="1995.4" y1="364.8" x2="2012.6" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="2012.6" y1="364.8" x2="1995.4" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<text x="2004.0" y="414.0" font-size="7.2" text-anchor="middle" fill="#335" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >лестница+лифт</text>
+<rect x="2763.0" y="352.0" width="66.0" height="66.0" fill="#e6eedc" stroke="#262626" stroke-width="2.2" />
+<line x1="2769.0" y1="360.0" x2="2788.8" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="365.6" x2="2788.8" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="371.1" x2="2788.8" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="376.7" x2="2788.8" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="382.2" x2="2788.8" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="387.8" x2="2788.8" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="393.3" x2="2788.8" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="398.9" x2="2788.8" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="404.4" x2="2788.8" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="410.0" x2="2788.8" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="360.0" x2="2829.0" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="365.6" x2="2829.0" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="371.1" x2="2829.0" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="376.7" x2="2829.0" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="382.2" x2="2829.0" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="387.8" x2="2829.0" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="393.3" x2="2829.0" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="398.9" x2="2829.0" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="404.4" x2="2829.0" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="410.0" x2="2829.0" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<rect x="2787.4" y="364.8" width="17.2" height="34.3" fill="#fff" stroke="#262626" stroke-width="1.2" />
+<line x1="2787.4" y1="364.8" x2="2804.6" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="2804.6" y1="364.8" x2="2787.4" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<text x="2796.0" y="414.0" font-size="7.2" text-anchor="middle" fill="#335" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >лестница+лифт</text>
+</g>
+<clipPath id="f2clip5"><rect x="2763.0" y="176.0" width="403.7" height="660.0"/></clipPath>
+<g clip-path="url(#f2clip5)">
+<rect x="2763.0" y="220.0" width="381.7" height="66.0" fill="#fbfaf4" stroke="none" stroke-width="1.2" />
+<rect x="2763.0" y="286.0" width="381.7" height="44.0" fill="#dbe9f7" stroke="none" stroke-width="1.2" />
+<rect x="2763.0" y="330.0" width="381.7" height="66.0" fill="#fbfaf4" stroke="none" stroke-width="1.2" />
+<line x1="2763.0" y1="220.0" x2="3144.7" y2="220.0" stroke="#262626" stroke-width="3.6" stroke-linecap="butt"/>
+<line x1="2763.0" y1="396.0" x2="3144.7" y2="396.0" stroke="#262626" stroke-width="3.6" stroke-linecap="butt"/>
+<line x1="2763.0" y1="286.0" x2="3144.7" y2="286.0" stroke="#262626" stroke-width="1.4" stroke-linecap="butt"/>
+<line x1="2763.0" y1="330.0" x2="3144.7" y2="330.0" stroke="#262626" stroke-width="1.4" stroke-linecap="butt"/>
+<line x1="3144.7" y1="220.0" x2="3144.7" y2="396.0" stroke="#262626" stroke-width="3.6" stroke-linecap="butt"/>
+<line x1="2862.0" y1="220.0" x2="2862.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="2994.0" y1="220.0" x2="2994.0" y2="286.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="2862.0" y1="330.0" x2="2862.0" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<line x1="2994.0" y1="330.0" x2="2994.0" y2="396.0" stroke="#262626" stroke-width="2.8" stroke-linecap="butt"/>
+<rect x="2763.0" y="352.0" width="66.0" height="66.0" fill="#e6eedc" stroke="#262626" stroke-width="2.2" />
+<line x1="2769.0" y1="360.0" x2="2788.8" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="365.6" x2="2788.8" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="371.1" x2="2788.8" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="376.7" x2="2788.8" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="382.2" x2="2788.8" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="387.8" x2="2788.8" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="393.3" x2="2788.8" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="398.9" x2="2788.8" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="404.4" x2="2788.8" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="410.0" x2="2788.8" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="360.0" x2="2829.0" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="365.6" x2="2829.0" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="371.1" x2="2829.0" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="376.7" x2="2829.0" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="382.2" x2="2829.0" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="387.8" x2="2829.0" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="393.3" x2="2829.0" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="398.9" x2="2829.0" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="404.4" x2="2829.0" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="410.0" x2="2829.0" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<rect x="2787.4" y="364.8" width="17.2" height="34.3" fill="#fff" stroke="#262626" stroke-width="1.2" />
+<line x1="2787.4" y1="364.8" x2="2804.6" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="2804.6" y1="364.8" x2="2787.4" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<text x="2796.0" y="414.0" font-size="7.2" text-anchor="middle" fill="#335" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >лестница+лифт</text>
+</g>
+<text x="147.8" y="257.6" font-size="13" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">201</text>
+<text x="288.0" y="257.6" font-size="13" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">203</text>
+<text x="601.5" y="257.6" font-size="13" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">205</text>
+<text x="700.5" y="257.6" font-size="13" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">207</text>
+<text x="799.5" y="257.6" font-size="13" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">209</text>
+<text x="898.5" y="257.6" font-size="13" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">211</text>
+<text x="1014.0" y="257.6" font-size="13" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">213</text>
+<text x="1162.5" y="256.1" font-size="9" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif">кофе</text>
+<text x="1344.0" y="257.6" font-size="13" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">215</text>
+<text x="1476.0" y="257.6" font-size="13" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">217</text>
+<text x="1608.0" y="257.6" font-size="13" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">219</text>
+<text x="1740.0" y="257.6" font-size="13" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">221</text>
+<text x="1872.0" y="257.6" font-size="13" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">223</text>
+<line x1="651.0" y1="220.0" x2="651.0" y2="286.0" stroke="#262626" stroke-width="2.0" stroke-linecap="butt"/>
+<line x1="1938.0" y1="220.0" x2="1938.0" y2="286.0" stroke="#262626" stroke-width="2.0" stroke-linecap="butt"/>
+<text x="522.3" y="247.0" font-size="8" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">Туалет</text>
+<text x="522.3" y="262.4" font-size="8" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">м.</text>
+<text x="1114.7" y="247.0" font-size="8" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">Туалет</text>
+<text x="1114.7" y="262.4" font-size="8" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">ж.</text>
+<text x="143.6" y="367.6" font-size="13" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">200</text>
+<text x="283.9" y="367.6" font-size="13" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">202</text>
+<text x="535.5" y="367.2" font-size="12" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">204</text>
+<text x="634.5" y="367.2" font-size="12" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">206</text>
+<text x="766.5" y="367.6" font-size="13" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">208</text>
+<text x="898.5" y="367.2" font-size="12" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">210</text>
+<text x="997.5" y="367.2" font-size="12" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">212</text>
+<text x="1096.5" y="367.2" font-size="12" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">214</text>
+<text x="1162.5" y="366.9" font-size="11" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">216</text>
+<line x1="213.8" y1="330.0" x2="213.8" y2="396.0" stroke="#262626" stroke-width="2.0" stroke-linecap="butt"/>
+<line x1="585.0" y1="330.0" x2="585.0" y2="396.0" stroke="#262626" stroke-width="2.0" stroke-linecap="butt"/>
+<line x1="948.0" y1="330.0" x2="948.0" y2="396.0" stroke="#262626" stroke-width="2.0" stroke-linecap="butt"/>
+<text x="1261.5" y="389.2" font-size="12" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">218</text>
+<text x="1327.5" y="389.2" font-size="12" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">220</text>
+<text x="1426.5" y="389.2" font-size="12" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">222</text>
+<text x="1509.0" y="389.2" font-size="12" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">224</text>
+<text x="1608.0" y="389.2" font-size="12" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">226</text>
+<text x="1756.5" y="389.2" font-size="12" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">228</text>
+<text x="1905.0" y="389.2" font-size="12" text-anchor="middle" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif">230</text>
+<defs><pattern id="hatch2" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="9" height="9" fill="#cfcfcf"/><line x1="0" y1="0" x2="0" y2="9" stroke="#b3b3b3" stroke-width="3"/></pattern></defs>
+<rect x="2037.0" y="220.0" width="1107.7" height="198.0" fill="url(#hatch2)" stroke="#666" stroke-width="3.0" />
+<rect x="2037.0" y="286.0" width="1107.7" height="44.0" fill="#dbe9f7" stroke="#666" stroke-width="1.5" />
+<rect x="1971.0" y="352.0" width="66.0" height="66.0" fill="#e6eedc" stroke="#262626" stroke-width="2.2" />
+<line x1="1977.0" y1="360.0" x2="1996.8" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="365.6" x2="1996.8" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="371.1" x2="1996.8" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="376.7" x2="1996.8" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="382.2" x2="1996.8" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="387.8" x2="1996.8" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="393.3" x2="1996.8" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="398.9" x2="1996.8" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="404.4" x2="1996.8" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="1977.0" y1="410.0" x2="1996.8" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="360.0" x2="2037.0" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="365.6" x2="2037.0" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="371.1" x2="2037.0" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="376.7" x2="2037.0" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="382.2" x2="2037.0" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="387.8" x2="2037.0" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="393.3" x2="2037.0" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="398.9" x2="2037.0" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="404.4" x2="2037.0" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2017.2" y1="410.0" x2="2037.0" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<rect x="1995.4" y="364.8" width="17.2" height="34.3" fill="#fff" stroke="#262626" stroke-width="1.2" />
+<line x1="1995.4" y1="364.8" x2="2012.6" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="2012.6" y1="364.8" x2="1995.4" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<text x="2004.0" y="414.0" font-size="7.2" text-anchor="middle" fill="#335" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >лестница+лифт</text>
+<rect x="2763.0" y="352.0" width="66.0" height="66.0" fill="#e6eedc" stroke="#262626" stroke-width="2.2" />
+<line x1="2769.0" y1="360.0" x2="2788.8" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="365.6" x2="2788.8" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="371.1" x2="2788.8" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="376.7" x2="2788.8" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="382.2" x2="2788.8" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="387.8" x2="2788.8" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="393.3" x2="2788.8" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="398.9" x2="2788.8" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="404.4" x2="2788.8" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2769.0" y1="410.0" x2="2788.8" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="360.0" x2="2829.0" y2="360.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="365.6" x2="2829.0" y2="365.6" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="371.1" x2="2829.0" y2="371.1" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="376.7" x2="2829.0" y2="376.7" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="382.2" x2="2829.0" y2="382.2" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="387.8" x2="2829.0" y2="387.8" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="393.3" x2="2829.0" y2="393.3" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="398.9" x2="2829.0" y2="398.9" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="404.4" x2="2829.0" y2="404.4" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<line x1="2809.2" y1="410.0" x2="2829.0" y2="410.0" stroke="#6b7a5e" stroke-width="0.7" stroke-linecap="butt"/>
+<rect x="2787.4" y="364.8" width="17.2" height="34.3" fill="#fff" stroke="#262626" stroke-width="1.2" />
+<line x1="2787.4" y1="364.8" x2="2804.6" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="2804.6" y1="364.8" x2="2787.4" y2="399.2" stroke="#555" stroke-width="0.8" stroke-linecap="butt"/>
+<text x="2796.0" y="414.0" font-size="7.2" text-anchor="middle" fill="#335" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >лестница+лифт</text>
+<text x="2590.8" y="259.0" font-size="20" text-anchor="middle" fill="#444" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif" >КАУ</text>
+<text x="2400.0" y="367.0" font-size="12" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >комнаты КАУ — занятий КазГАСА нет · коридор проходной</text>
+<circle cx="90.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="90.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >1</text>
+<circle cx="156.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="156.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >2</text>
+<circle cx="222.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="222.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >3</text>
+<circle cx="288.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="288.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >4</text>
+<circle cx="354.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="354.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >5</text>
+<circle cx="387.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="387.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<circle cx="453.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="453.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >7</text>
+<circle cx="486.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="486.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >8</text>
+<circle cx="552.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="552.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >9</text>
+<circle cx="618.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="618.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >10</text>
+<circle cx="684.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="684.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >11</text>
+<circle cx="750.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="750.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >12</text>
+<circle cx="816.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="816.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >13</text>
+<circle cx="882.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="882.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >14</text>
+<circle cx="948.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="948.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >15</text>
+<circle cx="1014.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1014.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >16</text>
+<circle cx="1080.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1080.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >17</text>
+<circle cx="1146.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1146.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >18</text>
+<circle cx="1179.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1179.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >19</text>
+<circle cx="1245.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1245.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >20</text>
+<circle cx="1278.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1278.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >21</text>
+<circle cx="1344.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1344.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >22</text>
+<circle cx="1410.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1410.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >23</text>
+<circle cx="1476.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1476.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >24</text>
+<circle cx="1542.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1542.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >25</text>
+<circle cx="1608.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1608.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >26</text>
+<circle cx="1674.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1674.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >27</text>
+<circle cx="1740.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1740.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >28</text>
+<circle cx="1806.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1806.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >29</text>
+<circle cx="1872.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1872.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >30</text>
+<circle cx="1938.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1938.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >31</text>
+<circle cx="1971.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="1971.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >32</text>
+<circle cx="2037.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2037.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >33</text>
+<circle cx="2070.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2070.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >34</text>
+<circle cx="2136.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2136.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >35</text>
+<circle cx="2202.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2202.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >36</text>
+<circle cx="2268.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2268.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >37</text>
+<circle cx="2334.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2334.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >38</text>
+<circle cx="2400.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2400.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >39</text>
+<circle cx="2466.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2466.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >40</text>
+<circle cx="2532.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2532.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >41</text>
+<circle cx="2598.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2598.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >42</text>
+<circle cx="2664.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2664.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >43</text>
+<circle cx="2730.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2730.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >44</text>
+<circle cx="2763.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2763.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >45</text>
+<circle cx="2829.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2829.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >46</text>
+<circle cx="2862.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2862.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >47</text>
+<circle cx="2928.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2928.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >48</text>
+<circle cx="2994.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="2994.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >49</text>
+<circle cx="3060.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="3060.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >50</text>
+<circle cx="3126.0" cy="169.4" r="8.5" fill="#fff" stroke="#555" stroke-width="0.9"/>
+<text x="3126.0" y="173.0" font-size="8.5" text-anchor="middle" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >51</text>
+<text x="123.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="189.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="255.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="321.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="370.5" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >3</text>
+<text x="420.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="469.5" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >3</text>
+<text x="519.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="585.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="651.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="717.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="783.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="849.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="915.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="981.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1047.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1113.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1162.5" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >3</text>
+<text x="1212.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1261.5" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >3</text>
+<text x="1311.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1377.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1443.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1509.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1575.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1641.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1707.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1773.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1839.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1905.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="1954.5" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >3</text>
+<text x="2004.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2053.5" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >3</text>
+<text x="2103.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2169.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2235.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2301.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2367.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2433.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2499.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2565.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2631.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2697.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2746.5" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >3</text>
+<text x="2796.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2845.5" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >3</text>
+<text x="2895.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="2961.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="3027.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="3093.0" y="155.4" font-size="8.5" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >6</text>
+<text x="50.0" y="172.4" font-size="9" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >оси</text>
+<text x="50.0" y="155.4" font-size="9" text-anchor="middle" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >м</text>
+<text x="24.0" y="467.5" font-size="12" text-anchor="start" fill="#222" font-weight="bold" font-family="DejaVu Sans, Arial, sans-serif" >Условные обозначения</text>
+<rect x="24.0" y="476.5" width="20.0" height="13.0" fill="#dbe9f7" stroke="#262626" stroke-width="1.0" />
+<text x="52.0" y="487.5" font-size="11" text-anchor="start" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >коридор</text>
+<rect x="24.0" y="496.5" width="20.0" height="13.0" fill="#fbfaf4" stroke="#262626" stroke-width="1.0" />
+<text x="52.0" y="507.5" font-size="11" text-anchor="start" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >помещения (перегородки по плану эвакуации)</text>
+<rect x="24.0" y="516.5" width="20.0" height="13.0" fill="#e6eedc" stroke="#262626" stroke-width="1.0" />
+<text x="52.0" y="527.5" font-size="11" text-anchor="start" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >лестничный узел с лифтом</text>
+<rect x="24.0" y="536.5" width="20.0" height="13.0" fill="#ffe08a" stroke="#262626" stroke-width="1.0" />
+<text x="52.0" y="547.5" font-size="11" text-anchor="start" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >малые помещения (возможно санузлы) — нужно подтвердить</text>
+<rect x="24.0" y="556.5" width="20.0" height="13.0" fill="#cfcfcf" stroke="#262626" stroke-width="1.0" />
+<text x="52.0" y="567.5" font-size="11" text-anchor="start" fill="#222" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >блоки 4 и 5 на 2 этаже — КАУ: комнаты серые, коридор проходной</text>
+<text x="24.0" y="593.5" font-size="11" text-anchor="start" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >Числа в кружках — оси здания (сверху — расстояние между осями, м). Буквы слева — оси по глубине здания.</text>
+<text x="24.0" y="611.5" font-size="11" text-anchor="start" fill="#555" font-weight="normal" font-family="DejaVu Sans, Arial, sans-serif" >Номера аудиторий на чертеже пока не нанесены: их нужно будет привязать по списку студента.</text>
+</svg><svg class="ov" id="ov2" xmlns="http://www.w3.org/2000/svg"></svg></div>
+      </div>
+      <p class="legend"><span><i class="dot start"></i><span data-i18n="lg_start"></span></span><span><i class="dot end"></i><span data-i18n="lg_end"></span></span><span><i class="dot st"></i><span data-i18n="lg_st"></span></span><span><i class="line"></i><span data-i18n="lg_line"></span></span></p>
+    </section>
+  </div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<style>
+.qrback{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:20}
+.qrback[hidden]{display:none}
+.qrbox{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:20px;max-width:340px;width:100%;text-align:center}
+.qrbox h2{margin:0 0 12px;font-size:18px}
+.qrimg{background:#fff;border-radius:12px;padding:10px;display:inline-block;line-height:0}
+.qrimg svg{width:230px;height:230px;display:block}
+.qrbox p{margin:12px 0 4px;font-size:14px;color:var(--muted)}
+.qrurl{font-size:12px;color:var(--muted);word-break:break-all;margin-bottom:14px}
+.qrbtns{display:flex;gap:8px;justify-content:center}
+.qrbtns button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:9px 16px;cursor:pointer;min-height:44px;font:inherit}
+.qrbtns button.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+</style>
+<div class="qrback" id="qrBack" hidden><div class="qrbox" role="dialog" aria-modal="true" aria-labelledby="qrT"><h2 id="qrT" data-i18n="qrT"></h2><div class="qrimg"><svg viewBox="0 0 280 280" class="segno"><g transform="scale(8)"><path fill="#fff" d="M0 0h35v35h-35z"/><path class="qrline" stroke="#000" d="M1 1.5h7m3 0h1m3 0h2m2 0h1m2 0h2m3 0h7m-33 1h1m5 0h1m1 0h2m2 0h3m2 0h1m3 0h1m2 0h1m1 0h1m5 0h1m-33 1h1m1 0h3m1 0h1m1 0h1m1 0h4m1 0h1m1 0h2m1 0h3m3 0h1m1 0h3m1 0h1m-33 1h1m1 0h3m1 0h1m1 0h2m1 0h2m8 0h2m3 0h1m1 0h3m1 0h1m-33 1h1m1 0h3m1 0h1m2 0h1m2 0h2m1 0h1m1 0h2m2 0h2m3 0h1m1 0h3m1 0h1m-33 1h1m5 0h1m3 0h2m2 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m5 0h1m-33 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-25 1h3m11 0h2m-24 1h1m5 0h1m1 0h2m1 0h1m2 0h4m2 0h1m2 0h4m2 0h3m-32 1h3m1 0h2m2 0h1m5 0h1m3 0h2m2 0h2m4 0h3m-29 1h5m3 0h1m1 0h1m2 0h1m2 0h1m6 0h1m2 0h1m1 0h2m-32 1h1m1 0h1m1 0h2m5 0h2m1 0h1m1 0h1m2 0h1m7 0h6m-33 1h3m3 0h2m1 0h2m1 0h9m2 0h2m1 0h3m3 0h1m-28 1h1m2 0h1m2 0h4m1 0h1m3 0h3m2 0h1m1 0h1m1 0h4m-30 1h4m1 0h1m2 0h1m2 0h1m2 0h1m1 0h1m2 0h1m1 0h4m2 0h2m-32 1h3m1 0h2m1 0h1m3 0h5m2 0h2m2 0h4m2 0h3m1 0h1m-33 1h3m1 0h4m1 0h1m1 0h1m1 0h1m2 0h2m1 0h2m1 0h2m1 0h1m1 0h4m1 0h1m-32 1h3m9 0h1m2 0h6m1 0h1m2 0h1m2 0h4m-32 1h2m1 0h3m1 0h4m1 0h3m3 0h1m1 0h3m2 0h2m1 0h4m-32 1h1m3 0h1m2 0h2m1 0h1m3 0h4m5 0h2m2 0h3m1 0h1m-32 1h1m1 0h1m1 0h5m3 0h2m1 0h1m5 0h1m1 0h2m2 0h2m-30 1h1m1 0h1m1 0h2m3 0h1m1 0h4m1 0h1m1 0h1m1 0h1m2 0h1m3 0h4m-31 1h1m2 0h2m1 0h3m3 0h1m1 0h3m1 0h1m2 0h1m5 0h5m-32 1h1m1 0h1m5 0h1m1 0h2m1 0h1m8 0h5m2 0h3m-32 1h2m1 0h1m1 0h4m2 0h2m1 0h3m2 0h2m2 0h6m2 0h2m-25 1h1m1 0h2m3 0h1m2 0h3m3 0h1m3 0h1m1 0h2m-32 1h7m2 0h1m2 0h2m1 0h1m2 0h1m1 0h1m1 0h3m1 0h1m1 0h1m1 0h2m-32 1h1m5 0h1m2 0h1m3 0h2m4 0h1m3 0h2m3 0h5m-33 1h1m1 0h3m1 0h1m2 0h2m2 0h3m2 0h2m1 0h2m1 0h6m1 0h1m-32 1h1m1 0h3m1 0h1m2 0h1m1 0h4m1 0h1m4 0h1m2 0h2m1 0h2m1 0h3m-33 1h1m1 0h3m1 0h1m2 0h2m2 0h2m1 0h1m1 0h5m2 0h1m1 0h3m1 0h2m-33 1h1m5 0h1m2 0h3m3 0h2m3 0h1m1 0h2m2 0h5m-31 1h7m1 0h1m2 0h4m1 0h2m1 0h1m4 0h4m2 0h2"/></g></svg></div><p data-i18n="qrH"></p><div class="qrurl">https://claude.ai/artifact/TPLER7dUrBpDUk3jNS2xwL</div><div class="qrbtns"><button type="button" class="pri" id="qrCopy" data-i18n="qrCopy"></button><button type="button" id="qrClose" data-i18n="qrClose"></button></div></div></div>
+
+<style>
+.planhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.tabs{display:flex;gap:6px}
+.tab{border:1px solid var(--line);background:transparent;border-radius:9px;padding:8px 16px;cursor:pointer;font-weight:600}
+.tab[aria-selected="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.zoom{display:flex;gap:6px}
+.scroller{overflow:auto;border:1px solid var(--line);border-radius:10px;background:#fff;max-height:72vh}
+.planbox{position:relative;display:none;line-height:0}
+.planbox.on{display:block}
+.planbox>svg{display:block}
+.planbox>svg.ov{position:absolute;left:0;top:0;pointer-events:none}
+.legend{margin:10px 0 0;font-size:13px;color:var(--muted);display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.dot.start{background:#1d9b5f}.dot.end{background:#d4231f}.dot.st{background:#f5b301;border:2px solid #7a5600}
+.line{display:inline-block;width:22px;height:4px;border-radius:2px;background:var(--route);margin-right:5px;vertical-align:2px}
+.rules{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--muted)}
+#sumbox{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.tile{border:1px solid var(--line);border-radius:10px;padding:9px 10px}
+.tile b{display:block;font-size:19px;font-variant-numeric:tabular-nums}
+.tile span{font-size:12px;color:var(--muted)}
+.tile.big{grid-column:1/-1;background:rgba(27,79,156,.08)}
+#steps{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+#steps li{border-left:4px solid var(--route);padding:6px 10px;background:var(--bg);border-radius:0 8px 8px 0;cursor:pointer;font-size:14px}
+#steps li.stair{border-left-color:#d9a000}
+#steps li small{display:block;color:var(--muted);font-size:12.5px}
+.sumline{display:none;align-items:center;justify-content:space-between;gap:10px;font-weight:600}
+.sumline span{min-width:0;overflow-wrap:anywhere}
+.mini{display:none;align-items:baseline;gap:10px;margin-bottom:8px}
+.mini{flex-wrap:wrap}
+.mini b{font-size:20px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mini span{color:var(--muted);font-size:14px}
+.scroller{touch-action:pan-x pan-y}
+@media (max-width:700px){
+  .wrap{display:flex;flex-direction:column;gap:12px;padding:10px 12px 22px}
+  .col{display:contents}
+  #formCard{order:1}#planCard{order:2}#resCard{order:3}#rulesCard{order:4}
+  .top{padding:10px 12px;gap:8px}
+  .brand b{font-size:17px}.brand span{display:none}
+  .pill,.tab,.chip,.lg{min-height:44px}
+  .chip{padding:8px 12px;font-size:14px}
+  .go{min-height:52px}
+  .card{padding:14px}
+  .scroller{max-height:none;height:55vh}
+  .mini{display:flex}
+  .planhead{gap:8px}
+  .zoom .pill{padding:7px 12px}
+  #formCard.collapsed .formbody{display:none}
+  #formCard.collapsed .sumline{display:flex}
+  #formCard.collapsed h2{display:none}
+  #sumbox{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .tile b{font-size:17px}
+  #steps li{padding:10px 12px;font-size:15px}
+}
+</style>
+
+<script>
+/* ---------- данные здания (метры от оси 1; y: 0 север, 6–10 коридор, 10–16 юг) ---------- */
+const PLACES = [{"floor": 1, "id": "wcm1", "name": "Туалет м.", "x": 39.3, "side": "N", "type": "wc_m"}, {"floor": 1, "id": "r101", "name": "101", "x": 45.0, "side": "N", "type": "room"}, {"floor": 1, "id": "r103", "name": "103", "x": 54.0, "side": "N", "type": "room"}, {"floor": 1, "id": "r105", "name": "105", "x": 69.0, "side": "N", "type": "room"}, {"floor": 1, "id": "r107", "name": "107", "x": 87.0, "side": "N", "type": "room"}, {"floor": 1, "id": "wcf1", "name": "Туалет ж.", "x": 96.9, "side": "N", "type": "wc_f"}, {"floor": 1, "id": "cloak", "name": "Гардероб", "x": 101.4, "side": "N", "type": "cloak"}, {"floor": 1, "id": "r121", "name": "121", "x": 247.5, "side": "N", "type": "room"}, {"floor": 1, "id": "r100", "name": "100", "x": 48.0, "side": "S", "type": "room"}, {"floor": 1, "id": "r102", "name": "102", "x": 66.0, "side": "S", "type": "room"}, {"floor": 1, "id": "r104", "name": "104", "x": 78.0, "side": "S", "type": "room"}, {"floor": 1, "id": "r106", "name": "106", "x": 90.15, "side": "S", "type": "room"}, {"floor": 1, "id": "r119", "name": "119", "x": 97.65, "side": "S", "type": "room"}, {"floor": 1, "id": "canteen", "name": "Столовая", "x": 24, "side": "C", "type": "canteen"}, {"floor": 1, "id": "library", "name": "Библиотека", "x": 252, "side": "C", "type": "library"}, {"floor": 1, "id": "entrance", "name": "Главный вход", "x": 138, "side": "C", "type": "entrance"}, {"floor": 2, "id": "r201", "name": "201", "x": 5.25, "side": "N", "type": "room"}, {"floor": 2, "id": "r203", "name": "203", "x": 18.0, "side": "N", "type": "room"}, {"floor": 2, "id": "wcm2", "name": "Туалет м.", "x": 39.3, "side": "N", "type": "wc_m"}, {"floor": 2, "id": "r205", "name": "205", "x": 46.5, "side": "N", "type": "room"}, {"floor": 2, "id": "r207", "name": "207", "x": 55.5, "side": "N", "type": "room"}, {"floor": 2, "id": "r209", "name": "209", "x": 64.5, "side": "N", "type": "room"}, {"floor": 2, "id": "r211", "name": "211", "x": 73.5, "side": "N", "type": "room"}, {"floor": 2, "id": "r213", "name": "213", "x": 84.0, "side": "N", "type": "room"}, {"floor": 2, "id": "wcf2", "name": "Туалет ж.", "x": 93.15, "side": "N", "type": "wc_f"}, {"floor": 2, "id": "coffee", "name": "Кофе", "x": 97.5, "side": "N", "type": "coffee"}, {"floor": 2, "id": "r215", "name": "215", "x": 114.0, "side": "N", "type": "room"}, {"floor": 2, "id": "r217", "name": "217", "x": 126.0, "side": "N", "type": "room"}, {"floor": 2, "id": "r219", "name": "219", "x": 138.0, "side": "N", "type": "room"}, {"floor": 2, "id": "r221", "name": "221", "x": 150.0, "side": "N", "type": "room"}, {"floor": 2, "id": "r223", "name": "223", "x": 162.0, "side": "N", "type": "room"}, {"floor": 2, "id": "r200", "name": "200", "x": 4.875, "side": "S", "type": "room"}, {"floor": 2, "id": "r202", "name": "202", "x": 17.625, "side": "S", "type": "room"}, {"floor": 2, "id": "r204", "name": "204", "x": 40.5, "side": "S", "type": "room"}, {"floor": 2, "id": "r206", "name": "206", "x": 49.5, "side": "S", "type": "room"}, {"floor": 2, "id": "r208", "name": "208", "x": 61.5, "side": "S", "type": "room"}, {"floor": 2, "id": "r210", "name": "210", "x": 73.5, "side": "S", "type": "room"}, {"floor": 2, "id": "r212", "name": "212", "x": 82.5, "side": "S", "type": "room"}, {"floor": 2, "id": "r214", "name": "214", "x": 91.5, "side": "S", "type": "room"}, {"floor": 2, "id": "r216", "name": "216", "x": 97.5, "side": "S", "type": "room"}, {"floor": 2, "id": "r218", "name": "218", "x": 106.5, "side": "S", "type": "room"}, {"floor": 2, "id": "r220", "name": "220", "x": 112.5, "side": "S", "type": "room"}, {"floor": 2, "id": "r222", "name": "222", "x": 121.5, "side": "S", "type": "room"}, {"floor": 2, "id": "r224", "name": "224", "x": 129.0, "side": "S", "type": "room"}, {"floor": 2, "id": "r226", "name": "226", "x": 138.0, "side": "S", "type": "room"}, {"floor": 2, "id": "r228", "name": "228", "x": 151.5, "side": "S", "type": "room"}, {"floor": 2, "id": "r230", "name": "230", "x": 165.0, "side": "S", "type": "room"}];
+const CORES = [{"id": "A", "n": 1, "axes": "6–7", "x": 30.0, "floors": [1, 2]}, {"id": "B", "n": 2, "axes": "19–20", "x": 102.0, "floors": [1, 2]}, {"id": "C", "n": 3, "axes": "32–33", "x": 174.0, "floors": [2]}, {"id": "D", "n": 4, "axes": "45–46", "x": 246.0, "floors": [1, 2]}];
+const OX=90, OYP=220, S=11;
+const VB = {1:[0,85,3204,565], 2:[0,85,3204,355]};
+const SPEED = 1;        // секунд на метр
+const FLOOR_COST = 30;  // секунд за этаж
+
+
+/* ---------- язык ---------- */
+const TXT = {
+ ru:{brand:'КазГАСА Навигатор',sub:'Версия 1 · 1 и 2 этажи учебного корпуса',profile:'Профиль',settings:'Настройки',qr:'QR',qrT:'Быстрый вход по QR',qrH:'Наведите камеру телефона на код — сайт откроется сразу, без ввода ссылки.',qrCopy:'Скопировать ссылку',qrClose:'Закрыть',qrCopied:'Ссылка скопирована',
+  h_route:'Маршрут',l_from:'Где вы находитесь',ph_from:'Например, 105 или Столовая',l_to:'Куда идёте',ph_to:'Номер аудитории или место',go:'В путь',examples:'Примеры',
+  h_res:'Ваш путь',edit:'Изменить',h_rules:'Как считается время',fit:'Вписать маршрут',zoomIn:'Увеличить',zoomOut:'Уменьшить',
+  lg_start:'начало',lg_end:'конец',lg_st:'лестница и лифт',lg_line:'маршрут',
+  tab:n=>n+' этаж',floorSuffix:n=>n+' этаж',aud:'аудитория',lift:'Лифт',axes:a=>'оси '+a,
+  t_wc_m:'Туалет м.',t_wc_f:'Туалет ж.',t_coffee:'Кофе',t_library:'Библиотека',t_canteen:'Столовая',t_cloak:'Гардероб',t_entrance:'Главный вход',
+  near_wc_m:'Ближайший туалет м.',near_wc_f:'Ближайший туалет ж.',
+  d:'Расстояние',tm:'Время',fl:'Переходов между этажами',
+  total:(d,n,t)=>'Всего: '+d+' м × 1 с'+(n?' + '+n+' × 30 с':'')+' = '+t+' с',
+  nearest:(nm,f)=>'Ближайшее: '+nm+', '+f+' этаж',pickOf:n=>'Выбрано по времени из '+n+' вариантов',
+  up:f=>'Поднимитесь по лестнице на '+f+' этаж',down:f=>'Спуститесь по лестнице на '+f+' этаж',
+  step:(f,a,b)=>f+' этаж: от «'+a+'» до «'+b+'»',stepSub:(m,s)=>m+' м по коридору · '+s+' с',
+  from_:'Откуда: ',to_:'Куда: ',empty:'Введите место.',
+  e_base:'Цокольный этаж в первой версии не поддерживается.',e_soon:'Скоро добавится: в первой версии работают только 1 и 2 этажи.',
+  e_room:'Такой аудитории нет в первой версии. Есть 100–121 на 1 этаже и 200–230 на 2 этаже.',
+  e_place:'Не нашёл такое место. Выберите из списка подсказок.',e_nofloor:'На этом этаже такого места нет. Уберите этаж из названия, и сайт выберет ближайшее.',
+  e_same:'Вы уже на месте: выберите другую точку.',e_route:'Маршрут не найден: между этими местами нет прохода для студентов.',
+  toastP:'Профиль появится в следующих версиях',toastS:'Настройки появятся в следующих версиях',
+  ex:[['Столовая → 222','Столовая','222'],['Лифт 1 → Лифт 2, 2 этаж','Лифт 1 (оси 6–7) · 2 этаж','Лифт 2 (оси 19–20) · 2 этаж'],['105 → Кофе','105','Кофе'],['212 → Библиотека','212','Библиотека']],
+  rules:['Скорость: 10 м за 10 с, то есть 1 м = 1 с.','Подъём или спуск на другой этаж: +30 с за каждый этаж.','Считается путь по коридору между дверями и лестницами. Ширина коридора и вход в комнату не считаются.','Туалет, кофе и библиотека: сайт выбирает ближайший по времени, этаж указан рядом.','Блоки 4 и 5 на 2 этаже принадлежат КАУ: комнат там нет, коридор проходной. Закрытая зона 1 этажа (блок 4) не участвует в маршрутах.','Сайт не учитывает толпу, расписание и время на турникет. Профиль и Настройки пока ничего не делают.','Номера с 3 этажа и выше пока не поддерживаются, цоколь тоже.']},
+ kk:{brand:'КазГАСА Навигаторы',sub:'1-нұсқа · оқу корпусының 1 және 2 қабаты',profile:'Профиль',settings:'Баптаулар',qr:'QR',qrT:'QR арқылы жылдам кіру',qrH:'Телефон камерасын кодқа бағыттаңыз — сайт сілтеме жазбай-ақ бірден ашылады.',qrCopy:'Сілтемені көшіру',qrClose:'Жабу',qrCopied:'Сілтеме көшірілді',
+  h_route:'Бағыт',l_from:'Сіз қазір қайдасыз',ph_from:'Мысалы, 105 немесе Асхана',l_to:'Қайда барасыз',ph_to:'Аудитория нөмірі немесе орын',go:'Жолға шығу',examples:'Мысалдар',
+  h_res:'Сіздің жолыңыз',edit:'Өзгерту',h_rules:'Уақыт қалай есептеледі',fit:'Бағытқа бейімдеу',zoomIn:'Үлкейту',zoomOut:'Кішірейту',
+  lg_start:'басы',lg_end:'соңы',lg_st:'баспалдақ және лифт',lg_line:'бағыт',
+  tab:n=>n+'-қабат',floorSuffix:n=>n+'-қабат',aud:'аудитория',lift:'Лифт',axes:a=>a+' осьтер',
+  t_wc_m:'Дәретхана (ер)',t_wc_f:'Дәретхана (әйел)',t_coffee:'Кофе',t_library:'Кітапхана',t_canteen:'Асхана',t_cloak:'Гардероб',t_entrance:'Бас кіреберіс',
+  near_wc_m:'Жақын дәретхана (ер)',near_wc_f:'Жақын дәретхана (әйел)',
+  d:'Қашықтық',tm:'Уақыт',fl:'Қабат ауыстыру',
+  total:(d,n,t)=>'Барлығы: '+d+' м × 1 с'+(n?' + '+n+' × 30 с':'')+' = '+t+' с',
+  nearest:(nm,f)=>'Ең жақыны: '+nm+', '+f+'-қабат',pickOf:n=>n+' нұсқадан уақыт бойынша таңдалды',
+  up:f=>'Баспалдақпен '+f+'-қабатқа көтеріліңіз',down:f=>'Баспалдақпен '+f+'-қабатқа түсіңіз',
+  step:(f,a,b)=>f+'-қабат: «'+a+'» орнынан «'+b+'» орнына дейін',stepSub:(m,s)=>m+' м дәліз бойымен · '+s+' с',
+  from_:'Қайдан: ',to_:'Қайда: ',empty:'Орынды енгізіңіз.',
+  e_base:'Цокольдық қабат бірінші нұсқада қолдау таппайды.',e_soon:'Жақында қосылады: бірінші нұсқада тек 1 және 2 қабат жұмыс істейді.',
+  e_room:'Мұндай аудитория бірінші нұсқада жоқ. 1-қабатта 100–121, 2-қабатта 200–230 бар.',
+  e_place:'Мұндай орын табылмады. Ұсыныс тізімінен таңдаңыз.',e_nofloor:'Бұл қабатта мұндай орын жоқ. Қабатты атаудан алып тастаңыз, сайт ең жақынын таңдайды.',
+  e_same:'Сіз дәл сол жердесіз: басқа нүктені таңдаңыз.',e_route:'Бағыт табылмады: бұл орындар арасында студенттерге арналған жол жоқ.',
+  toastP:'Профиль келесі нұсқаларда пайда болады',toastS:'Баптаулар келесі нұсқаларда пайда болады',
+  ex:[['Асхана → 222','Асхана','222'],['Лифт 1 → Лифт 2, 2-қабат','Лифт 1 (6–7 осьтер) · 2-қабат','Лифт 2 (19–20 осьтер) · 2-қабат'],['105 → Кофе','105','Кофе'],['212 → Кітапхана','212','Кітапхана']],
+  rules:['Жылдамдық: 10 м – 10 с, яғни 1 м = 1 с.','Басқа қабатқа көтерілу немесе түсу: әр қабатқа +30 с.','Есепке есік пен баспалдақ арасындағы дәліз жолы кіреді. Дәліз ені мен бөлмеге кіру есептелмейді.','Дәретхана, кофе және кітапхана: сайт уақыт бойынша ең жақынын таңдайды, қабаты жанында көрсетіледі.','2-қабаттағы 4 және 5 блоктар КАУ-ға тиесілі: онда бөлмелер жоқ, дәліз өтуге ашық. 1-қабаттың жабық аймағы (4-блок) бағытқа қосылмайды.','Сайт адам көптігін, сабақ кестесін және турникетке кететін уақытты есептемейді. Профиль мен Баптаулар әзірге ештеңе істемейді.','3-қабат және одан жоғары нөмірлер әзірге жұмыс істемейді, цоколь да.']}
+};
+const SVGKK = {'Туалет':'Дәретхана','м.':'ер','ж.':'әйел','Туалет ж.':'Дәрет. әйел','СТОЛОВАЯ':'АСХАНА','БИБЛИОТЕКА':'КІТАПХАНА','главный вход':'бас кіреберіс','холл':'холл','ВЫХОД':'ШЫҒУ','крыльцо':'баспалдақ','пристройка':'жапсарлас бөлме','лестница+лифт':'баспалдақ+лифт','кофе':'кофе','оси':'осьтер','комнаты КАУ — занятий КазГАСА нет · коридор проходной':'КАУ бөлмелері: КазГАСА сабағы жоқ · дәліз өтуге ашық'};
+let lang='ru';
+const L = ()=>TXT[lang];
+function svgText(o){
+  if(lang==='ru') return o;
+  if(SVGKK[o]) return SVGKK[o];
+  let m=o.match(/^БЛОК (\d)(?: · (.*))?$/);
+  if(m){
+    const n=m[1]+'-БЛОК', r=m[2];
+    if(!r) return n;
+    if(r.startsWith('закрыт')) return n+' · студенттерге жабық';
+    const q=r.match(/по плану (\d) этажа/); if(q) return n+' · '+q[1]+'-қабат жоспары бойынша';
+    if(r.includes('3 этаж')) return n+' · «3-қабат, 5-блок» жоспары бойынша';
+  }
+  return o;
+}
+function dn(n){
+  if(n.type==='room') return L().aud+' '+n.name;
+  if(n.type==='lift') return L().lift+' '+n.coreN+' ('+L().axes(n.axes)+')';
+  return L()['t_'+n.type];
+}
+function dnShort(n){ return n.type==='room'?n.name:dn(n); }
+
+/* ---------- граф ---------- */
+const nodes = {};   // key -> {key,floor,x,type,name,side,core}
+function addNode(n){ nodes[n.key]=n; }
+PLACES.forEach(p=>addNode({key:p.floor+':'+p.id,floor:p.floor,x:p.x,type:p.type,name:p.name,side:p.side,id:p.id}));
+CORES.forEach(c=>c.floors.forEach(f=>addNode({key:f+':core'+c.id,floor:f,x:c.x,type:'lift',name:'Лифт '+c.n,coreN:c.n,axes:c.axes,side:'K',core:c.id,id:'core'+c.id})));
+const adj = {}; Object.keys(nodes).forEach(k=>adj[k]=[]);
+function link(a,b,t,d,kind){ adj[a].push({to:b,t:t,d:d,kind:kind}); adj[b].push({to:a,t:t,d:d,kind:kind}); }
+[1,2].forEach(f=>{
+  const list=Object.values(nodes).filter(n=>n.floor===f).sort((a,b)=>a.x-b.x);
+  for(let i=0;i<list.length-1;i++){
+    const a=list[i], b=list[i+1];
+    if(f===1 && ((a.x<200)!==(b.x<200))) continue;  // 1 этаж: блок 4 закрыт для студентов
+    const dx=b.x-a.x;
+    link(a.key,b.key,dx*SPEED,dx,'walk');
+  }
+});
+CORES.forEach(c=>{ if(c.floors.length===2) link('1:core'+c.id,'2:core'+c.id,FLOOR_COST+0.001*c.n,0,'stairs'); });
+
+function dijkstra(src){
+  const dist={},prev={},done={};
+  Object.keys(nodes).forEach(k=>dist[k]=Infinity);
+  dist[src]=0;
+  for(;;){
+    let u=null,best=Infinity;
+    for(const k in dist){ if(!done[k]&&dist[k]<best){best=dist[k];u=k;} }
+    if(u===null) break;
+    done[u]=true;
+    adj[u].forEach(e=>{ const nd=dist[u]+e.t; if(nd<dist[e.to]){dist[e.to]=nd;prev[e.to]={from:u,edge:e};} });
+  }
+  return {dist,prev};
+}
+
+/* ---------- поиск места по тексту ---------- */
+const norm = s=>s.toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim();
+function floorWord(s){ const m=s.match(/(\d)\s*-?\s*(этаж|қабат)/); return m?+m[1]:null; }
+function resolve(text, isDest){
+  const t=norm(text);
+  if(!t) return {err:L().empty};
+  const fl=floorWord(t);
+  const base=norm(t.replace(/[·,]?\s*\d\s*-?\s*(этаж|қабат).*$/,'').replace(/^(жақын|ближайший)\s+/i,'').trim());
+  if(/^\d+$/.test(base)){
+    const hit=Object.values(nodes).filter(n=>n.type==='room'&&n.name===base);
+    if(hit.length) return {keys:[hit[0].key],label:hit[0].name,generic:false};
+    if(base[0]==='0') return {err:L().e_base};
+    if(base.length>=3 && +base[0]>=3) return {err:L().e_soon};
+    return {err:L().e_room};
+  }
+  let cand=[];
+  const lift=base.match(/^лифт\s*(\d)/);
+  if(lift){
+    cand=Object.values(nodes).filter(n=>n.type==='lift'&&n.name.toLowerCase().startsWith('лифт '+lift[1]));
+  } else {
+    const typeMap=[['туалет м','wc_m'],['туалет ж','wc_f'],['дәретхана (ер','wc_m'],['дәретхана (әйел','wc_f'],['кофе','coffee'],['библиотека','library'],['кітапхана','library'],['столовая','canteen'],['асхана','canteen'],['гардероб','cloak'],['главный вход','entrance'],['бас кіреберіс','entrance'],['вход','entrance']];
+    const hit=typeMap.find(([k])=>base.startsWith(k));
+    if(!hit) return {err:L().e_place};
+    cand=Object.values(nodes).filter(n=>n.type===hit[1]);
+  }
+  if(fl) cand=cand.filter(n=>n.floor===fl);
+  if(!cand.length) return {err:L().e_nofloor};
+  const generic=cand.length>1;
+  return {keys:cand.map(n=>n.key),label:cand[0].name,generic:generic};
+}
+
+/* ---------- сборка маршрута ---------- */
+function fmtNum(v){ return (Math.round(v*10)/10).toLocaleString('ru-RU',{maximumFractionDigits:1}); }
+function fmtTime(s){
+  s=Math.round(s*10)/10;
+  if(s<60) return fmtNum(s)+' с';
+  const m=Math.floor(s/60); const r=Math.round((s-m*60)*10)/10;
+  return m+' мин '+fmtNum(r)+' с';
+}
+function placeName(n){ return dn(n); }
+function plan(fromRes,toRes){
+  let best=null;
+  fromRes.keys.forEach(s=>{
+    const {dist,prev}=dijkstra(s);
+    toRes.keys.forEach(e=>{
+      if(!isFinite(dist[e])) return;
+      const t=Math.round(dist[e]*1000)/1000;
+      if(!best||t<best.t-1e-9) best={s:s,e:e,t:t,prev:prev};
+    });
+  });
+  if(!best) return null;
+  const seq=[best.e];
+  let cur=best.e;
+  while(cur!==best.s){ cur=best.prev[cur].from; seq.unshift(cur); }
+  // сегменты по этажам
+  const segs=[]; let seg={floor:nodes[seq[0]].floor,nodes:[seq[0]],dist:0};
+  for(let i=1;i<seq.length;i++){
+    const a=nodes[seq[i-1]], b=nodes[seq[i]];
+    if(a.floor!==b.floor){ segs.push(seg); seg={floor:b.floor,nodes:[seq[i]],dist:0,viaStairs:true}; }
+    else { seg.nodes.push(seq[i]); seg.dist+=Math.abs(b.x-a.x); }
+  }
+  segs.push(seg);
+  const dist=segs.reduce((s,g)=>s+g.dist,0);
+  const floorsChanged=segs.length-1;
+  const time=dist*SPEED+floorsChanged*FLOOR_COST;
+  return {segs:segs,dist:dist,floorsChanged:floorsChanged,time:time,from:nodes[best.s],to:nodes[best.e]};
+}
+
+/* ---------- рисование ---------- */
+const ns='http://www.w3.org/2000/svg';
+const px=x=>OX+x*S, py=y=>OYP+y*S;
+let zoom=0.5, curFloor=1, lastRoute=null;
+function el(name,attrs,parent){ const e=document.createElementNS(ns,name); for(const k in attrs) e.setAttribute(k,attrs[k]); if(parent) parent.appendChild(e); return e; }
+function doorY(n){ return n.side==='N'?6:n.side==='S'?10:8; }
+function centerY(n){ return n.side==='N'?3:n.side==='S'?13:8; }
+function segPoints(seg,idx,total){
+  const pts=[]; const first=nodes[seg.nodes[0]], last=nodes[seg.nodes[seg.nodes.length-1]];
+  if(idx===0){
+    if(first.side==='N'||first.side==='S'){ pts.push([first.x,centerY(first)],[first.x,doorY(first)],[first.x,8]); }
+    else if(first.side==='K'){ pts.push([first.x,14],[first.x,12],[first.x,8]); }
+    else pts.push([first.x,8]);
+  } else { pts.push([first.x,14],[first.x,12],[first.x,8]); }
+  seg.nodes.forEach(k=>pts.push([nodes[k].x,8]));
+  if(idx===total-1){
+    if(last.side==='N'||last.side==='S'){ pts.push([last.x,doorY(last)],[last.x,centerY(last)]); }
+    else if(last.side==='K'){ pts.push([last.x,12],[last.x,14]); }
+  } else { pts.push([last.x,12],[last.x,14]); }
+  const out=[]; pts.forEach(p=>{ const q=out[out.length-1]; if(!q||q[0]!==p[0]||q[1]!==p[1]) out.push(p); });
+  return out;
+}
+function clearOverlays(){
+  [1,2].forEach(f=>{ const ov=document.getElementById('ov'+f); while(ov.firstChild) ov.removeChild(ov.firstChild);
+    const vb=VB[f]; ov.setAttribute('viewBox',vb.join(' ')); });
+}
+function drawRoute(r){
+  clearOverlays();
+  r.segs.forEach((seg,i)=>{
+    const pts=segPoints(seg,i,r.segs.length);
+    const ov=document.getElementById('ov'+seg.floor);
+    const d=pts.map((p,j)=>(j?'L':'M')+px(p[0]).toFixed(1)+' '+py(p[1]).toFixed(1)).join(' ');
+    el('path',{d:d,fill:'none',stroke:'#ffffff','stroke-width':11,'stroke-linecap':'round','stroke-linejoin':'round'},ov);
+    el('path',{d:d,fill:'none',stroke:'#e4570f','stroke-width':6,'stroke-linecap':'round','stroke-linejoin':'round'},ov);
+    const a=pts[0], b=pts[pts.length-1];
+    if(i===0){ el('circle',{cx:px(a[0]),cy:py(a[1]),r:11,fill:'#1d9b5f',stroke:'#fff','stroke-width':3},ov); }
+    else { el('circle',{cx:px(a[0]),cy:py(a[1]),r:10,fill:'#f5b301',stroke:'#7a5600','stroke-width':3},ov); }
+    if(i===r.segs.length-1){ el('circle',{cx:px(b[0]),cy:py(b[1]),r:11,fill:'#d4231f',stroke:'#fff','stroke-width':3},ov); }
+    else { el('circle',{cx:px(b[0]),cy:py(b[1]),r:10,fill:'#f5b301',stroke:'#7a5600','stroke-width':3},ov); }
+    seg.bbox=pts.reduce((bb,p)=>[Math.min(bb[0],px(p[0])),Math.min(bb[1],py(p[1])),Math.max(bb[2],px(p[0])),Math.max(bb[3],py(p[1]))],[1e9,1e9,-1e9,-1e9]);
+  });
+}
+function applyZoom(){
+  [1,2].forEach(f=>{
+    const w=VB[f][2]*zoom, h=VB[f][3]*zoom;
+    const box=document.getElementById('plan'+f);
+    box.querySelectorAll(':scope > svg').forEach(s=>{ s.setAttribute('width',w); s.setAttribute('height',h); });
+  });
+}
+function showFloor(f){
+  curFloor=f;
+  [1,2].forEach(k=>{
+    document.getElementById('plan'+k).classList.toggle('on',k===f);
+    document.getElementById('tab'+k).setAttribute('aria-selected',k===f?'true':'false');
+  });
+}
+function fitRoute(){
+  const sc=document.getElementById('scroller');
+  let bb=null;
+  if(lastRoute){ const seg=lastRoute.segs.find(s=>s.floor===curFloor); if(seg) bb=seg.bbox; }
+  if(bb){
+    const w=bb[2]-bb[0]+240, availW=Math.max(280,sc.clientWidth);
+    zoom=Math.min(1.1,Math.max(availW<700?0.5:0.2,availW/w));
+    applyZoom();
+    const cx=(bb[0]+bb[2])/2-VB[curFloor][0], cy=(bb[1]+bb[3])/2-VB[curFloor][1];
+    sc.scrollLeft=Math.max(0,cx*zoom-sc.clientWidth/2);
+    sc.scrollTop=Math.max(0,cy*zoom-sc.clientHeight/2);
+  } else {
+    zoom=Math.max(0.2,Math.min(0.6,sc.clientWidth/VB[curFloor][2]));
+    applyZoom(); sc.scrollLeft=0; sc.scrollTop=0;
+  }
+}
+
+/* ---------- текст и сводка ---------- */
+function renderText(r,fromRes,toRes){
+  const sb=document.getElementById('sumbox'); sb.innerHTML='';
+  const tiles=[[fmtNum(r.dist)+' м',L().d],[fmtNum(r.time)+' с',L().tm],[String(r.floorsChanged),L().fl]];
+  tiles.forEach(([v,l])=>{ const d=document.createElement('div'); d.className='tile'; d.innerHTML='<b></b><span></span>'; d.firstChild.textContent=v; d.lastChild.textContent=l; sb.appendChild(d); });
+  const big=document.createElement('div'); big.className='tile big';
+  big.innerHTML='<b></b><span></span>';
+  big.firstChild.textContent=fmtTime(r.time);
+  big.lastChild.textContent=L().total(fmtNum(r.dist),r.floorsChanged,fmtNum(r.time));
+  sb.appendChild(big);
+  if(toRes.generic){
+    const d=document.createElement('div'); d.className='tile big';
+    d.innerHTML='<b></b><span></span>'; d.firstChild.textContent=L().nearest(dn(r.to),r.to.floor);
+    d.lastChild.textContent=L().pickOf(toRes.keys.length); sb.appendChild(d);
+  }
+  const ol=document.getElementById('steps'); ol.innerHTML='';
+  r.segs.forEach((seg,i)=>{
+    const a=nodes[seg.nodes[0]], b=nodes[seg.nodes[seg.nodes.length-1]];
+    if(i>0){
+      const li=document.createElement('li'); li.className='stair';
+      li.textContent=(seg.floor>r.segs[i-1].floor?L().up(seg.floor):L().down(seg.floor));
+      const sm=document.createElement('small'); sm.textContent='+'+FLOOR_COST+' с'; li.appendChild(sm);
+      li.onclick=()=>{ showFloor(seg.floor); fitRoute(); };
+      ol.appendChild(li);
+    }
+    const li=document.createElement('li');
+    li.textContent=L().step(seg.floor,dn(a),dn(b));
+    const sm=document.createElement('small'); sm.textContent=L().stepSub(fmtNum(seg.dist),fmtNum(seg.dist*SPEED)); li.appendChild(sm);
+    li.onclick=()=>{ showFloor(seg.floor); fitRoute(); };
+    ol.appendChild(li);
+  });
+}
+
+/* ---------- запуск ---------- */
+function showMsg(t){ const m=document.getElementById('msg'); if(t){ m.textContent=t; m.classList.add('on'); } else { m.textContent=''; m.classList.remove('on'); } }
+function run(auto){
+  showMsg('');
+  const f=resolve(document.getElementById('from').value,false);
+  if(f.err){ showMsg(L().from_+f.err); return; }
+  const t=resolve(document.getElementById('to').value,true);
+  if(t.err){ showMsg(L().to_+t.err); return; }
+  if(f.keys.length===1&&t.keys.length===1&&f.keys[0]===t.keys[0]){ showMsg(L().e_same); return; }
+  const r=plan(f,t);
+  if(!r){ showMsg(L().e_route); return; }
+  lastRoute=r;
+  drawRoute(r);
+  renderText(r,f,t);
+  showFloor(r.segs[0].floor);
+  fitRoute();
+  document.getElementById('miniT').textContent=fmtTime(r.time);
+  document.getElementById('miniD').textContent=fmtNum(r.dist)+' м · '+dn(r.from)+' → '+dn(r.to);
+  document.getElementById('sumText').textContent=document.getElementById('from').value+' → '+document.getElementById('to').value;
+  if(!auto && window.matchMedia('(max-width:700px)').matches){ document.getElementById('formCard').classList.add('collapsed'); }
+}
+function toast(t){ const e=document.getElementById('toast'); e.textContent=t; e.classList.add('on'); clearTimeout(toast._t); toast._t=setTimeout(()=>e.classList.remove('on'),2200); }
+
+function applyLang(){
+  document.documentElement.lang=(lang==='kk'?'kk':'ru');
+  document.querySelectorAll('[data-i18n]').forEach(e=>{ e.textContent=L()[e.dataset.i18n]; });
+  document.querySelectorAll('[data-ph]').forEach(e=>{ e.placeholder=L()[e.dataset.ph]; });
+  document.querySelectorAll('[data-al]').forEach(e=>{ e.setAttribute('aria-label',L()[e.dataset.al]); });
+  document.getElementById('tab1').textContent=L().tab(1); document.getElementById('tab2').textContent=L().tab(2);
+  document.getElementById('lgRu').setAttribute('aria-pressed',lang==='ru'); document.getElementById('lgKk').setAttribute('aria-pressed',lang==='kk');
+  const rl=document.getElementById('rulesList'); rl.innerHTML=''; L().rules.forEach(t=>{ const li=document.createElement('li'); li.textContent=t; rl.appendChild(li); });
+  // списки подсказок
+  const lf=document.getElementById('listFrom'), lt=document.getElementById('listTo'); lf.innerHTML=''; lt.innerHTML='';
+  const add=(dl,v)=>{ const o=document.createElement('option'); o.value=v; dl.appendChild(o); };
+  const rooms=Object.values(nodes).filter(n=>n.type==='room').map(n=>n.name).sort((a,b)=>a-b);
+  const generic=['wc_m','wc_f','coffee','library'];
+  generic.forEach(k=>add(lt,L()['t_'+k]));
+  rooms.forEach(v=>{ add(lf,v); add(lt,v); });
+  Object.values(nodes).filter(n=>n.type!=='room').sort((a,b)=>a.floor-b.floor).forEach(n=>{ const v=dn(n)+' · '+L().floorSuffix(n.floor); add(lf,v); add(lt,v); });
+  // кнопки
+  const chipsTo=document.getElementById('chipsTo'); chipsTo.innerHTML='';
+  generic.forEach(k=>{ const b=document.createElement('button'); b.type='button'; b.className='chip'; b.textContent=(k==='wc_m'?L().near_wc_m:k==='wc_f'?L().near_wc_f:L()['t_'+k]); b.onclick=()=>{ document.getElementById('to').value=L()['t_'+k]; run(); }; chipsTo.appendChild(b); });
+  const exBox=document.getElementById('examples'); exBox.innerHTML='';
+  L().ex.forEach(([l,a,b2])=>{ const e=document.createElement('button'); e.type='button'; e.className='chip'; e.textContent=l; e.onclick=()=>{ document.getElementById('from').value=a; document.getElementById('to').value=b2; run(); }; exBox.appendChild(e); });
+  // подписи на планах
+  document.querySelectorAll('.planbox > svg:not(.ov) text').forEach(t=>{
+    if(t.dataset.o===undefined) t.dataset.o=t.textContent;
+    t.textContent=svgText(t.dataset.o);
+  });
+}
+function setLang(l){
+  lang=l; try{ localStorage.setItem('kazgasa-lang',l); }catch(e){}
+  applyLang();
+  if(lastRoute) run(true);
+}
+(function init(){
+  try{ const v=localStorage.getItem('kazgasa-lang'); if(v==='kk'||v==='ru') lang=v; }catch(e){}
+  document.getElementById('go').onclick=()=>run(false);
+  ['from','to'].forEach(id=>document.getElementById(id).addEventListener('keydown',e=>{ if(e.key==='Enter') run(false); }));
+  const qb=document.getElementById('qrBack');
+  const qrOpen=()=>{ qb.hidden=false; document.getElementById('qrClose').focus(); };
+  const qrShut=()=>{ qb.hidden=true; document.getElementById('btnQr').focus(); };
+  document.getElementById('btnQr').onclick=qrOpen;
+  document.getElementById('qrClose').onclick=qrShut;
+  qb.addEventListener('click',e=>{ if(e.target===qb) qrShut(); });
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!qb.hidden) qrShut(); });
+  document.getElementById('qrCopy').onclick=async()=>{ const u='https://claude.ai/artifact/TPLER7dUrBpDUk3jNS2xwL'; try{ await navigator.clipboard.writeText(u); toast(L().qrCopied); }catch(err){ toast(u); } };
+  document.getElementById('btnProfile').onclick=()=>toast(L().toastP);
+  document.getElementById('btnSettings').onclick=()=>toast(L().toastS);
+  document.getElementById('lgRu').onclick=()=>setLang('ru');
+  document.getElementById('lgKk').onclick=()=>setLang('kk');
+  document.getElementById('tab1').onclick=()=>{ showFloor(1); fitRoute(); };
+  document.getElementById('tab2').onclick=()=>{ showFloor(2); fitRoute(); };
+  document.getElementById('zIn').onclick=()=>{ zoom=Math.min(1.4,zoom*1.25); applyZoom(); };
+  document.getElementById('zOut').onclick=()=>{ zoom=Math.max(0.2,zoom/1.25); applyZoom(); };
+  document.getElementById('zFit').onclick=fitRoute;
+  window.addEventListener('resize',()=>{ if(lastRoute) fitRoute(); });
+  clearOverlays(); applyZoom(); showFloor(1);
+  document.getElementById('editBtn').onclick=()=>{ document.getElementById('formCard').classList.remove('collapsed'); document.getElementById('from').focus(); };
+  const sc=document.getElementById('scroller'); let pinch=null;
+  const pd=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+  sc.addEventListener('touchstart',e=>{ if(e.touches.length===2) pinch={d:pd(e.touches),z:zoom}; },{passive:true});
+  sc.addEventListener('touchmove',e=>{ if(pinch&&e.touches.length===2){ e.preventDefault(); zoom=Math.max(0.2,Math.min(1.4,pinch.z*pd(e.touches)/pinch.d)); applyZoom(); } },{passive:false});
+  sc.addEventListener('touchend',e=>{ if(e.touches.length<2) pinch=null; });
+  applyLang();
+  run(true);
+})();
+</script>
+</body>
+</html>
